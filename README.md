@@ -1,4 +1,6 @@
-# Folio – E-Book Reader
+# Read Me Hard
+
+*So good you’ll finish twice.*
 
 Offlinefähige PDF-Reader-PWA für große Tablets (optimiert für Samsung Galaxy Tab S11 Ultra). Alle Bücher und Daten bleiben lokal im Browser (IndexedDB); es gibt keine Server- oder Cloud-Komponente.
 

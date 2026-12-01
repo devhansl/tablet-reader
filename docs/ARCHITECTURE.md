@@ -95,3 +95,10 @@
 - **Einschlafsicherung (`useSleepGuard`):** Nur bei „Display immer an“: 10 Min. ohne Eingabe → „Noch da?“; ohne Berührung binnen 30 s wird „Display immer an“ ausgeschaltet, es gilt wieder das System-Timeout.
 - **Sicherungs-Erinnerung:** 30 Tage nach der letzten Sicherung (bzw. dem ältesten Buch) Hinweis in der Bibliothek mit Sprung zu „Einstellungen → Sicherung“; „Später“ = 7 Tage Ruhe.
 - **App-Icon:** neues `public/icon.svg` (aufgeschlagenes Buch mit Lesebändchen); maskierbare Variante ohne Rand, damit Android sie sauber zuschneidet. Der Startbildschirm entsteht aus Icon, Name und Hintergrundfarbe.
+
+## Marke „Read Me Hard“
+
+- Name **Read Me Hard**, Slogan *So good you’ll finish twice.* (Manifest, Titel, Einstellungen → Über).
+- **Schriftzug:** eigene monolineare Kleinbuchstaben als SVG-Pfade (`src/brand/wordmark.ts`), keine Schriftdatei. Gestapelte Marke „read / me / hard“ mit Lesefortschritts-Balken als Signatur; „hard“ und Balken im Akzent. `src/brand/Logo.tsx` zeichnet sie in Theme-Farben (Navigationsleiste, „Über“). `node scripts/build-icon.ts` erzeugt daraus `public/icon.svg`, die Quelle aller App-Icons – das Homescreen-Symbol ist das Logo.
+- **Standard-Theme `hard`:** #151515 Hintergrund, #1c1c1c/#242424 Flächen, #ecece6 Text, #d8f04b nur als Akzent (Hauptknöpfe, Auswahl, Regler). Diagramm in der gedämpften Stufe #8ca229 (Validator: helles Gelbgrün liegt außerhalb des Helligkeitsbands). Bestehende Installationen werden einmalig umgestellt (`folio.brand`), danach gilt die eigene Wahl.
+- Interne Bezeichner bleiben `folio` (IndexedDB-Name, `localStorage`-Schlüssel, Sicherungsformat `.folio`), damit vorhandene Bibliotheken und Sicherungen weiter funktionieren.

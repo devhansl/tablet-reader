@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom';
 import { NAV_ITEMS } from '../../app/navigation';
+import { LogoMark } from '../../brand/Logo';
 
 /** Vertical navigation rail – tablet-first, works in portrait and landscape. */
 export function NavRail() {
@@ -9,9 +10,7 @@ export function NavRail() {
       className="flex w-24 shrink-0 flex-col items-center gap-2 border-r border-border bg-surface py-6"
       style={{ paddingTop: 'max(1.5rem, env(safe-area-inset-top))' }}
     >
-      <div className="mb-6 font-serif text-2xl font-semibold tracking-tight" aria-hidden="true">
-        F<span className="text-accent">.</span>
-      </div>
+      <LogoMark className="mb-6 w-14 text-text" />
       {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
         <NavLink
           key={to}

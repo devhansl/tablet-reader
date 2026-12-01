@@ -9,7 +9,7 @@ export default async function extras(ctx) {
 
   await page.goto(ctx.base, { waitUntil: 'networkidle0' });
   const manifest = await page.evaluate(async () => (await fetch(document.querySelector('link[rel="manifest"]').href)).json());
-  check('manifest offers Folio in the share menu for PDFs', manifest.share_target?.params?.files?.[0]?.accept?.includes('application/pdf'), JSON.stringify(manifest.share_target));
+  check('manifest offers the app in the share menu for PDFs', manifest.share_target?.params?.files?.[0]?.accept?.includes('application/pdf'), JSON.stringify(manifest.share_target));
 
   // What Android does when a PDF is shared to the installed app: POST to the share action.
   await page.evaluate(() => navigator.serviceWorker.ready);

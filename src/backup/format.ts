@@ -105,7 +105,7 @@ function checkRef(ref: unknown, payloadSize: number, what: string): asserts ref 
 
 /** Structural validation of an untrusted manifest. */
 export function validateManifest(value: unknown, payloadSize: number): BackupManifest {
-  if (!isObject(value) || value.format !== 'folio-backup') throw new BackupError('Die Datei ist keine Folio-Sicherung.');
+  if (!isObject(value) || value.format !== 'folio-backup') throw new BackupError('Die Datei ist keine Read-Me-Hard-Sicherung.');
   if (typeof value.version !== 'number' || value.version > BACKUP_VERSION) {
     throw new BackupError('Diese Sicherung stammt aus einer neueren App-Version.');
   }
@@ -132,9 +132,9 @@ export interface ParsedBackup {
 }
 
 export async function readBackup(file: Blob): Promise<ParsedBackup> {
-  if (file.size < HEADER_SIZE) throw new BackupError('Die Datei ist keine Folio-Sicherung.');
+  if (file.size < HEADER_SIZE) throw new BackupError('Die Datei ist keine Read-Me-Hard-Sicherung.');
   const header = new Uint8Array(await file.slice(0, HEADER_SIZE).arrayBuffer());
-  if (new TextDecoder().decode(header.slice(0, 8)) !== BACKUP_MAGIC) throw new BackupError('Die Datei ist keine Folio-Sicherung.');
+  if (new TextDecoder().decode(header.slice(0, 8)) !== BACKUP_MAGIC) throw new BackupError('Die Datei ist keine Read-Me-Hard-Sicherung.');
   const manifestLength = Number(new DataView(header.buffer).getBigUint64(8, true));
   const payloadStart = HEADER_SIZE + manifestLength;
   if (payloadStart > file.size) throw new BackupError('Die Sicherung ist unvollständig.');

@@ -49,7 +49,7 @@ describe('SettingsPage – backup', () => {
   it('reports invalid files', async () => {
     renderSettings();
     fireEvent.change(screen.getByTestId('backup-input'), { target: { files: [new File(['kein backup, nur text'], 'x.folio')] } });
-    expect(await screen.findByText('Die Datei ist keine Folio-Sicherung.')).toBeInTheDocument();
+    expect(await screen.findByText('Die Datei ist keine Read-Me-Hard-Sicherung.')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 

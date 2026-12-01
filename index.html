@@ -1,15 +1,17 @@
 <!doctype html>
-<html lang="de" data-theme="dark">
+<html lang="de" data-theme="hard">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#16171a" />
-    <meta name="description" content="Lokaler, offlinefähiger PDF-Reader für Tablets." />
-    <title>Folio</title>
+    <meta name="theme-color" content="#151515" />
+    <meta name="description" content="Read Me Hard – so good you’ll finish twice. Lokaler, offlinefähiger PDF-Reader für Tablets." />
+    <title>Read Me Hard</title>
     <script>
       // Apply stored theme before first paint to avoid a flash.
       (function () {
         try {
+          // Same one-time switch to the standard theme as ThemeProvider.
+          if (localStorage.getItem('folio.brand') !== '1') return;
           var t = localStorage.getItem('folio.theme');
           if (t) document.documentElement.setAttribute('data-theme', t);
         } catch (e) {}

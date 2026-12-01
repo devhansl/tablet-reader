@@ -40,7 +40,7 @@ export async function createBackup(onProgress?: (done: number, total: number) =>
 
 export function backupFileName(date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');
-  return `folio-sicherung-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}.folio`;
+  return `read-me-hard-sicherung-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}.folio`;
 }
 
 export type RestoreMode = 'replace' | 'merge';

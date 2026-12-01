@@ -2,6 +2,20 @@
 
 /* Design tokens: every theme defines the same set of CSS variables. */
 :root,
+[data-theme='hard'] {
+  --c-bg: #151515;
+  --c-surface: #1c1c1c;
+  --c-surface-2: #242424;
+  --c-text: #ecece6;
+  --c-muted: #96968e;
+  --c-border: #2c2c2a;
+  --c-accent: #d8f04b;
+  /* Muted step of the accent: validated single-series chart colour (dataviz validator). */
+  --c-chart: #8ca229;
+  --c-accent-contrast: #151515;
+  --c-shadow: 0 0 0 / 0.5;
+  color-scheme: dark;
+}
 [data-theme='dark'] {
   --c-bg: #16171a;
   --c-surface: #1f2024;
