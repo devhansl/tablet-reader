@@ -17,8 +17,9 @@ export default defineConfig({
         short_name: 'Folio',
         description: 'Lokaler, offlinefähiger PDF-Reader für Tablets.',
         lang: 'de',
-        start_url: '/',
-        scope: '/',
+        // Relative to the manifest, so the app works at / and under a sub-path (GitHub Pages).
+        start_url: '.',
+        scope: '.',
         display: 'standalone',
         orientation: 'any',
         background_color: '#16171a',

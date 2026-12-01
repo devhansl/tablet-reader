@@ -2,23 +2,35 @@
 
 Offlinefähige PDF-Reader-PWA für große Tablets (optimiert für Samsung Galaxy Tab S11 Ultra). Alle Bücher und Daten bleiben lokal im Browser (IndexedDB); es gibt keine Server- oder Cloud-Komponente.
 
-## Entwicklung
+**App starten:** https://devhansl.github.io/tablet-reader/
+
+## Auf dem Tablet installieren
+
+1. https://devhansl.github.io/tablet-reader/ in Chrome öffnen.
+2. Menü (⋮) → **„Zum Startbildschirm hinzufügen“** bzw. **„App installieren“**.
+3. Einmal online starten, bis „Die App ist jetzt auch offline verfügbar“ erscheint – danach funktioniert alles ohne Netz.
+4. Unter Einstellungen → Speicher prüfen, ob „Dauerhafter Speicher aktiv“ angezeigt wird, und regelmäßig eine Sicherung erstellen.
+
+Die PDFs werden nur im Browser des Geräts gespeichert, nie hochgeladen. Neue Versionen meldet die App selbst („Eine neue Version ist verfügbar“).
+
+## Lokal entwickeln
 
 ```bash
 npm install
-npm run dev        # Entwicklungsserver (auch im LAN erreichbar)
+npm run dev        # Entwicklungsserver unter http://localhost:5173 (auch im LAN erreichbar)
 npm test           # Unit- und Komponententests (Vitest)
 npm run build      # Typprüfung + Produktions-Build nach dist/
 npm run preview    # Build lokal ausliefern
 ```
 
-## Auf dem Tablet nutzen
+Service Worker (Offline) und dauerhafter Speicher funktionieren nur über HTTPS oder `localhost`.
 
-Service Worker (Offline-Betrieb) und dauerhafter Speicher funktionieren nur über **HTTPS** (oder `localhost`). Den Inhalt von `dist/` daher über einen beliebigen statischen HTTPS-Webserver ausliefern; alle Pfade müssen auf `index.html` zurückfallen (SPA-Fallback).
+## Veröffentlichen (GitHub Pages)
 
-1. Seite in Chrome auf dem Tablet öffnen.
-2. Menü → „Zum Startbildschirm hinzufügen“ / „App installieren“.
-3. Einmal online starten, bis „Die App ist jetzt auch offline verfügbar“ erscheint – danach funktioniert alles ohne Netz.
-4. Unter Einstellungen → Speicher prüfen, ob „Dauerhafter Speicher aktiv“ angezeigt wird, und regelmäßig eine Sicherung erstellen.
+```bash
+npm run deploy     # baut für /tablet-reader/ und veröffentlicht dist/ auf dem Branch gh-pages
+```
+
+Die Seite ist danach nach ca. 1 Minute unter https://devhansl.github.io/tablet-reader/ aktualisiert.
 
 Architekturentscheidungen: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)

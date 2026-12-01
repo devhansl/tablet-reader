@@ -11,7 +11,10 @@
     "preview": "vite preview --host",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
-    "generate-pwa-assets": "pwa-assets-generator"
+    "generate-pwa-assets": "pwa-assets-generator",
+    "build:pages": "tsc -b && vite build --base=/tablet-reader/ && node scripts/pages-fallback.mjs",
+    "prebuild:pages": "node scripts/copy-pdfjs-assets.mjs",
+    "deploy": "npm run build:pages && node scripts/deploy-pages.mjs"
   },
   "dependencies": {
     "dexie": "^4.4.7",
