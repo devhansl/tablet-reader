@@ -353,6 +353,36 @@ describe('ReaderPage', () => {
     delete (navigator as unknown as Record<string, unknown>).wakeLock;
   });
 
+  it('page section: automatic centring plus an own adjustment for one page, saved per book', async () => {
+    const user = userEvent.setup();
+    await openReader({ reader: { mode: 'single' } });
+    await user.click(screen.getByRole('button', { name: 'Seite vergrößern' }));
+    await user.click(screen.getByRole('button', { name: 'Ausschnitt verschieben' }));
+    const panel = screen.getByRole('dialog', { name: 'Ausschnitt' });
+    await user.click(within(panel).getByRole('radio', { name: 'Automatisch' }));
+    expect(within(panel).getByRole('radio', { name: 'Seite 4' })).toHaveAttribute('aria-checked', 'true');
+    await user.click(within(panel).getByRole('button', { name: 'Ausschnitt nach rechts' }));
+    await waitFor(
+      async () =>
+        expect((await db.books.get('r'))?.reader).toMatchObject({ pageAlign: 'auto', pageOffsets: { '4': { x: 0.1, y: 0 } } }),
+      { timeout: 2000 },
+    );
+  });
+
+  it('explains "Display immer an" when it is switched', async () => {
+    Object.defineProperty(navigator, 'wakeLock', {
+      configurable: true,
+      value: { request: async () => Object.assign(new EventTarget(), { release: async () => {} }) },
+    });
+    const user = userEvent.setup();
+    await openReader({ reader: { mode: 'single' } });
+    await user.click(screen.getByRole('button', { name: 'Display immer an' }));
+    expect(screen.getByTestId('reader-notice')).toHaveTextContent('das Display schaltet beim Lesen nicht ab');
+    await user.click(screen.getByRole('button', { name: 'Display immer an' }));
+    expect(screen.getByTestId('reader-notice')).toHaveTextContent('Display-Timeout des Systems');
+    delete (navigator as unknown as Record<string, unknown>).wakeLock;
+  });
+
   it('shows an error for missing books', async () => {
     const router = createMemoryRouter([{ path: '/lesen/:bookId', element: <ReaderPage /> }], { initialEntries: ['/lesen/x'] });
     render(<RouterProvider router={router} />);

@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { AlertCircle, Loader2 } from 'lucide-react';
+import { AlertCircle, Loader2, Sun } from 'lucide-react';
 import { db } from '../db/db';
 import type { Book, ReaderSettings } from '../db/types';
 import { saveReaderSettings, saveReadingPosition } from '../library/bookRepository';
 import { addBookmark, toggleBookmark } from '../bookmarks/bookmarkRepository';
 import { useReadingTracker } from '../stats/useReadingTracker';
 import type { PDFDocumentProxy } from '../pdf/pdfjs';
-import { buildGroups, clamp, FLIP_DURATION, groupIndexOf, isFlipMode, isSelfPaging, PAGE_ZOOM_MAX, PAGE_ZOOM_MIN, progressFor, resolveSettings } from './layout';
+import { buildGroups, clamp, FLIP_DURATION, groupIndexOf, isFlipMode, isSelfPaging, PAGE_ZOOM_MAX, PAGE_ZOOM_MIN, progressFor, resolvePageOffset, resolveSettings } from './layout';
 import { useFullscreen, usePdfDocument } from './hooks';
 import { useWakeLock } from './useWakeLock';
 import { PagedView } from './PagedView';
@@ -23,6 +23,7 @@ const SAVE_DELAY = 600;
 type Panel = 'overview' | 'bookmarks' | 'settings' | null;
 
 const noop = () => {};
+const NOTICE_MS = 3500;
 
 function CenterMessage({ children }: { children: React.ReactNode }) {
   return <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center text-muted">{children}</div>;
@@ -93,6 +94,24 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
   const panelOpen = panel !== null;
   const fullscreen = useFullscreen();
   const wakeLock = useWakeLock();
+  // Short explanation whenever "Display immer an" is switched, so the sun icon is self-explanatory.
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+  const toggleWakeLock = () => {
+    setNotice(
+      wakeLock.enabled
+        ? 'Display immer an: aus – es gilt wieder das Display-Timeout des Systems.'
+        : 'Display immer an: ein – das Display schaltet beim Lesen nicht ab.',
+    );
+    wakeLock.toggle();
+  };
+  useEffect(() => {
+    if (wakeLock.enabled && wakeLock.failed) setNotice('Display immer an wurde vom System abgelehnt (z. B. im Energiesparmodus).');
+  }, [wakeLock.enabled, wakeLock.failed]);
   const scrollRef = useRef<ScrollHandle>(null);
   const bookRef = useRef<BookHandle>(null);
 
@@ -167,13 +186,19 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
 
   // Page zoom and section follow the controls instantly; persisting is debounced to keep IndexedDB quiet.
   const setPageView = useCallback(
-    (patch: Partial<Pick<ReaderSettings, 'pageZoom' | 'pageOffsetX' | 'pageOffsetY'>>) => {
+    (patch: Partial<Pick<ReaderSettings, 'pageZoom' | 'pageOffsetX' | 'pageOffsetY' | 'pageAlign' | 'pageOffsets'>>) => {
       const round = (v: number) => Math.round(v * 100) / 100;
       setSettings((prev) => ({
         ...prev,
         ...(patch.pageZoom !== undefined && { pageZoom: round(clamp(patch.pageZoom, PAGE_ZOOM_MIN, PAGE_ZOOM_MAX)) }),
         ...(patch.pageOffsetX !== undefined && { pageOffsetX: round(clamp(patch.pageOffsetX, -1, 1)) }),
         ...(patch.pageOffsetY !== undefined && { pageOffsetY: round(clamp(patch.pageOffsetY, -1, 1)) }),
+        ...(patch.pageAlign !== undefined && { pageAlign: patch.pageAlign }),
+        ...(patch.pageOffsets !== undefined && {
+          pageOffsets: Object.fromEntries(
+            Object.entries(patch.pageOffsets).map(([page, o]) => [page, { x: round(clamp(o.x, -1, 1)), y: round(clamp(o.y, -1, 1)) }]),
+          ),
+        }),
       }));
       cancelZoomSave();
       zoomSaveTimer.current = window.setTimeout(() => {
@@ -191,6 +216,12 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
       void saveReaderSettings(book.id, settingsRef.current);
     },
     [book.id],
+  );
+
+  const { pageAlign, pageOffsets, pageOffsetX, pageOffsetY } = settings;
+  const pageOffset = useCallback(
+    (page: number) => resolvePageOffset({ pageAlign, pageOffsets, pageOffsetX, pageOffsetY }, page),
+    [pageAlign, pageOffsets, pageOffsetX, pageOffsetY],
   );
 
   const goTo = useCallback(
@@ -289,8 +320,7 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
           aspect={aspect}
           initialPage={page}
           pageZoom={settings.pageZoom}
-          pageOffsetX={settings.pageOffsetX}
-          pageOffsetY={settings.pageOffsetY}
+          pageOffset={pageOffset}
           onPageChange={onViewPage}
           onToggleUi={toggleUi}
           onZoomChange={noop}
@@ -302,8 +332,7 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
           variant={mode === 'book' ? 'book' : 'plain'}
           coverSingle={settings.coverSingle}
           pageZoom={settings.pageZoom}
-          pageOffsetX={settings.pageOffsetX}
-          pageOffsetY={settings.pageOffsetY}
+          pageOffset={pageOffset}
           doc={doc}
           pageCount={pageCount}
           aspect={aspect}
@@ -325,8 +354,7 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
           onToggleUi={toggleUi}
           onZoomChange={noop}
           pageZoom={settings.pageZoom}
-          pageOffsetX={settings.pageOffsetX}
-          pageOffsetY={settings.pageOffsetY}
+          pageOffset={pageOffset}
         />
       )}
 
@@ -342,7 +370,7 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
         onOpenOverview={() => setPanel('overview')}
         onOpenSettings={() => setPanel('settings')}
         fullscreen={fullscreen}
-        wakeLock={wakeLock}
+        wakeLock={{ ...wakeLock, toggle: toggleWakeLock }}
       />
       <ReaderBottomBar
         visible={uiVisible}
@@ -351,8 +379,9 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
         pageCount={pageCount}
         progress={progress}
         pageZoom={settings.pageZoom}
-          pageOffsetX={settings.pageOffsetX}
-          pageOffsetY={settings.pageOffsetY}
+        section={{ align: pageAlign, offsetX: pageOffsetX, offsetY: pageOffsetY, offsets: pageOffsets }}
+        visiblePages={activePages}
+        doc={doc}
         aspect={aspect}
         onPageViewChange={setPageView}
         canPrev={canPrev}
@@ -361,6 +390,17 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
         onNext={next}
         onGoTo={goTo}
       />
+
+      {notice && (
+        <div
+          role="status"
+          data-testid="reader-notice"
+          className="pointer-events-none absolute top-20 left-1/2 z-30 flex max-w-[90%] -translate-x-1/2 items-center gap-3 rounded-2xl border border-border bg-surface px-5 py-3 text-sm shadow-soft"
+        >
+          <Sun size={18} className="shrink-0 text-accent" aria-hidden="true" />
+          {notice}
+        </div>
+      )}
 
       {!uiVisible && (
         <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-black/45 px-3 py-1 text-xs text-white tabular-nums">

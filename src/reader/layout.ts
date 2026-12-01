@@ -1,4 +1,4 @@
-import type { FlipSpeed, ReaderMode, ReaderSettings } from '../db/types';
+import type { FlipSpeed, PageOffset, ReaderMode, ReaderSettings } from '../db/types';
 
 export const DEFAULT_READER_SETTINGS: ReaderSettings = {
   mode: 'single',
@@ -10,11 +10,31 @@ export const DEFAULT_READER_SETTINGS: ReaderSettings = {
   pageZoom: 1,
   pageOffsetX: 0,
   pageOffsetY: 0,
+  pageAlign: 'all',
+  pageOffsets: {},
 };
 
 export const PAGE_ZOOM_MIN = 1;
 export const PAGE_ZOOM_MAX = 3;
 export const PAGE_ZOOM_STEP = 0.05;
+/**
+ * Section of one page: its own adjustment if set, otherwise automatic centring
+ * (resolved later from the detected content) or the section for all pages.
+ */
+export interface ResolvedOffset extends PageOffset {
+  auto: boolean;
+}
+
+export function resolvePageOffset(
+  settings: Pick<ReaderSettings, 'pageAlign' | 'pageOffsets' | 'pageOffsetX' | 'pageOffsetY'>,
+  page: number,
+): ResolvedOffset {
+  const own = settings.pageOffsets[String(page)];
+  if (own) return { ...own, auto: false };
+  if (settings.pageAlign === 'auto') return { x: 0, y: 0, auto: true };
+  return { x: settings.pageOffsetX, y: settings.pageOffsetY, auto: false };
+}
+
 /** Arrow-button step for the page section (20 steps from edge to edge). */
 export const PAGE_OFFSET_STEP = 0.1;
 

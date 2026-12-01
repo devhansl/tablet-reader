@@ -4,6 +4,7 @@ import { PageFlip, type FlipCorner, type PageRect } from 'page-flip';
 import type { PDFDocumentProxy } from '../pdf/pdfjs';
 import { useElementSize } from './hooks';
 import { PageCanvas } from './PageCanvas';
+import type { ResolvedOffset } from './layout';
 import { PLAIN_MARGIN, bookState, computeBookSize, pageSide, stackShadow, stackWidths, visiblePages, visibleSpan } from './bookLayout';
 
 export interface BookHandle {
@@ -26,9 +27,8 @@ interface BookViewProps {
   coverSingle: boolean;
   /** Page zoom (crops margins), applied inside each page. */
   pageZoom: number;
-  /** Position of the zoomed section (-1..1 per axis), the same for every page. */
-  pageOffsetX: number;
-  pageOffsetY: number;
+  /** Section of each page (own adjustment, automatic centring or the section for all pages). */
+  pageOffset: (page: number) => ResolvedOffset;
   /** Duration of the page-turn animation in ms. */
   flipTime: number;
   onPageChange: (first: number, last: number) => void;
@@ -91,8 +91,7 @@ export function BookView({
   variant,
   coverSingle: coverSingleProp,
   pageZoom,
-  pageOffsetX,
-  pageOffsetY,
+  pageOffset,
   flipTime,
   onPageChange,
   onToggleUi,
@@ -248,7 +247,7 @@ export function BookView({
           const target = contentEls[p - 1];
           return target
             ? createPortal(
-                <PageCanvas doc={doc} pageNumber={p} width={pageWidth} height={pageHeight} pagesOnScreen={rendered.length} contentZoom={pageZoom} contentOffsetX={pageOffsetX} contentOffsetY={pageOffsetY} flat />,
+                <PageCanvas doc={doc} pageNumber={p} width={pageWidth} height={pageHeight} pagesOnScreen={rendered.length} contentZoom={pageZoom} contentOffsetX={pageOffset(p).x} contentOffsetY={pageOffset(p).y} autoCenter={pageOffset(p).auto} flat />,
                 target,
                 `page-${p}`,
               )

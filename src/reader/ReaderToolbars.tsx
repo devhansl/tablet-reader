@@ -21,11 +21,12 @@ import {
   Move,
   Sun,
 } from 'lucide-react';
-import type { ReaderMode, ReaderSettings } from '../db/types';
+import type { PageAlign, PageOffset, ReaderMode, ReaderSettings } from '../db/types';
 import { IconButton } from '../components/ui/Button';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { PAGE_ZOOM_MAX, PAGE_ZOOM_MIN, PAGE_ZOOM_STEP } from './layout';
-import { PageSectionControl } from './PageSectionControl';
+import { PageSectionControl, type SectionPatch } from './PageSectionControl';
+import type { PDFDocumentProxy } from '../pdf/pdfjs';
 import type { WakeLockState } from './useWakeLock';
 
 const PAGE_ZOOM_BUTTON_STEP = 0.1;
@@ -121,11 +122,14 @@ interface BottomBarProps {
   /** Page zoom for the whole document (1 = fit), works in every mode. */
   pageZoom: number;
   /** Section of the zoomed pages (-1..1 per axis), the same for every page. */
-  pageOffsetX: number;
-  pageOffsetY: number;
+  /** Section settings (mode, section for all pages, single-page adjustments). */
+  section: { align: PageAlign; offsetX: number; offsetY: number; offsets: Record<string, PageOffset> };
+  /** Pages currently visible, offered for single-page adjustment. */
+  visiblePages: readonly number[];
+  doc: PDFDocumentProxy;
   /** width / height of the pages (for the section mini page). */
   aspect: number;
-  onPageViewChange: (patch: { pageZoom?: number; pageOffsetX?: number; pageOffsetY?: number }) => void;
+  onPageViewChange: (patch: SectionPatch & { pageZoom?: number }) => void;
   canPrev: boolean;
   canNext: boolean;
   onPrev: () => void;
@@ -257,9 +261,13 @@ export function ReaderBottomBar(props: BottomBarProps) {
         </span>
         {sectionOpen && (
           <PageSectionControl
+            doc={props.doc}
             zoom={pageZoom}
-            offsetX={props.pageOffsetX}
-            offsetY={props.pageOffsetY}
+            align={props.section.align}
+            offsetX={props.section.offsetX}
+            offsetY={props.section.offsetY}
+            offsets={props.section.offsets}
+            pages={props.visiblePages}
             aspect={props.aspect}
             onChange={props.onPageViewChange}
             onClose={() => setSectionOpen(false)}

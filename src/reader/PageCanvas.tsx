@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from '../pdf/pdfjs';
 import { contentShift, renderScaleFor } from './layout';
+import { centringOffset, getContentBox } from './contentBox';
 
 interface PageCanvasProps {
   doc: PDFDocumentProxy;
@@ -23,6 +24,8 @@ interface PageCanvasProps {
   /** Position of the zoomed section, -1..1 per axis (0 = centre), same for every page. */
   contentOffsetX?: number;
   contentOffsetY?: number;
+  /** Centre this page's detected content instead of using the given offsets. */
+  autoCenter?: boolean;
 }
 
 function isCancelled(error: unknown): boolean {
@@ -45,6 +48,7 @@ export const PageCanvas = memo(function PageCanvas({
   contentZoom = 1,
   contentOffsetX = 0,
   contentOffsetY = 0,
+  autoCenter = false,
 }: PageCanvasProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState<{ w: number; h: number } | null>(null);
@@ -66,8 +70,11 @@ export const PageCanvas = memo(function PageCanvas({
       const h = host.offsetHeight;
       const zr = Number(current.dataset.zoom);
       const scale = zoom / zr;
-      const tx = contentShift(w, zoom, contentOffsetX) - contentShift(w, zr, Number(current.dataset.ox)) * scale;
-      const ty = contentShift(h, zoom, contentOffsetY) - contentShift(h, zr, Number(current.dataset.oy)) * scale;
+      // With automatic centring the new section is not known yet: keep the current one.
+      const previewX = autoCenter ? Number(current.dataset.ox) : contentOffsetX;
+      const previewY = autoCenter ? Number(current.dataset.oy) : contentOffsetY;
+      const tx = contentShift(w, zoom, previewX) - contentShift(w, zr, Number(current.dataset.ox)) * scale;
+      const ty = contentShift(h, zoom, previewY) - contentShift(h, zr, Number(current.dataset.oy)) * scale;
       current.style.transformOrigin = '0 0';
       current.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
     }
@@ -81,6 +88,13 @@ export const PageCanvas = memo(function PageCanvas({
       const cssH = base.height * cssScale;
       setFit({ w: cssW, h: cssH });
 
+      let offsetX = contentOffsetX;
+      let offsetY = contentOffsetY;
+      if (autoCenter && zoom > 1) {
+        ({ x: offsetX, y: offsetY } = centringOffset(await getContentBox(doc, pageNumber), zoom));
+        if (cancelled) return;
+      }
+
       const dpr = Math.min(window.devicePixelRatio || 1, 3);
       const pixelScale = renderScaleFor(cssW, cssH, dpr * resolution, pagesOnScreen);
       // Visible area in device pixels; the zoomed page is shifted to the chosen section.
@@ -88,8 +102,8 @@ export const PageCanvas = memo(function PageCanvas({
       const outH = Math.max(1, Math.floor(cssH * pixelScale));
       const viewport = page.getViewport({
         scale: cssScale * zoom * pixelScale,
-        offsetX: contentShift(cssW, zoom, contentOffsetX) * pixelScale,
-        offsetY: contentShift(cssH, zoom, contentOffsetY) * pixelScale,
+        offsetX: contentShift(cssW, zoom, offsetX) * pixelScale,
+        offsetY: contentShift(cssH, zoom, offsetY) * pixelScale,
       });
 
       const canvas = document.createElement('canvas');
@@ -97,8 +111,8 @@ export const PageCanvas = memo(function PageCanvas({
       canvas.width = outW;
       canvas.height = outH;
       canvas.dataset.zoom = String(zoom);
-      canvas.dataset.ox = String(contentOffsetX);
-      canvas.dataset.oy = String(contentOffsetY);
+      canvas.dataset.ox = String(offsetX);
+      canvas.dataset.oy = String(offsetY);
       canvas.style.width = '100%';
       canvas.style.height = '100%';
       canvas.style.display = 'block';
@@ -127,7 +141,7 @@ export const PageCanvas = memo(function PageCanvas({
         pending.height = 0;
       }
     };
-  }, [doc, pageNumber, width, height, resolution, pagesOnScreen, contentZoom, contentOffsetX, contentOffsetY]);
+  }, [doc, pageNumber, width, height, resolution, pagesOnScreen, contentZoom, contentOffsetX, contentOffsetY, autoCenter]);
 
   // Release the last canvas on unmount.
   useEffect(() => {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import type { PDFDocumentProxy } from '../pdf/pdfjs';
 import type { ReaderMode } from '../db/types';
-import { clamp, fitGrid, MAX_ZOOM, MIN_ZOOM } from './layout';
+import { clamp, fitGrid, MAX_ZOOM, MIN_ZOOM, type ResolvedOffset } from './layout';
 import { useElementSize } from './hooks';
 import { PageCanvas } from './PageCanvas';
 
@@ -16,9 +16,8 @@ interface PagedViewProps {
   mode: Extract<ReaderMode, 'single' | 'multi'>;
   /** Page zoom for the document (crops margins). */
   pageZoom: number;
-  /** Position of the zoomed section (-1..1 per axis), the same for every page. */
-  pageOffsetX: number;
-  pageOffsetY: number;
+  /** Section of each page (own adjustment, automatic centring or the section for all pages). */
+  pageOffset: (page: number) => ResolvedOffset;
   pages: readonly number[];
   aspect: number;
   canPrev: boolean;
@@ -50,7 +49,7 @@ const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const mid = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
 /** Single and multi-page modes with pinch zoom, pan, swipe and tap zones. */
-export function PagedView({ ref, doc, mode, pages, aspect, pageZoom, pageOffsetX, pageOffsetY, canPrev, canNext, onPrev, onNext, onToggleUi, onZoomChange }: PagedViewProps) {
+export function PagedView({ ref, doc, mode, pages, aspect, pageZoom, pageOffset, canPrev, canNext, onPrev, onNext, onToggleUi, onZoomChange }: PagedViewProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const size = useElementSize(viewportRef);
@@ -322,7 +321,7 @@ export function PagedView({ ref, doc, mode, pages, aspect, pageZoom, pageOffsetX
                 height={fit.pageHeight}
                 resolution={renderZoom}
                 pagesOnScreen={pages.length}
-                contentZoom={pageZoom} contentOffsetX={pageOffsetX} contentOffsetY={pageOffsetY}
+                contentZoom={pageZoom} contentOffsetX={pageOffset(page).x} contentOffsetY={pageOffset(page).y} autoCenter={pageOffset(page).auto}
               />
             ))}
           </div>

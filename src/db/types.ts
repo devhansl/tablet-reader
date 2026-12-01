@@ -1,6 +1,13 @@
 export type ReaderMode = 'single' | 'double' | 'multi' | 'scroll' | 'book';
 export type PageTheme = 'original' | 'sepia' | 'dark';
 export type FlipSpeed = 'fast' | 'normal' | 'slow';
+/** 'all': one section for every page; 'auto': each page's content is centred automatically. */
+export type PageAlign = 'all' | 'auto';
+
+export interface PageOffset {
+  x: number;
+  y: number;
+}
 
 export interface ReaderSettings {
   mode: ReaderMode;
@@ -22,6 +29,10 @@ export interface ReaderSettings {
    */
   pageOffsetX: number;
   pageOffsetY: number;
+  /** How sections are chosen when no page-specific adjustment exists. */
+  pageAlign: PageAlign;
+  /** Individual adjustments for single pages (key: page number); they win over everything else. */
+  pageOffsets: Record<string, PageOffset>;
 }
 
 export interface Book {
