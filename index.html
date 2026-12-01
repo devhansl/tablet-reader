@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="de" data-theme="liesl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#151515" />
+    <meta name="description" content="Liesl – lokaler, offlinefähiger PDF-Reader für Tablets und PC." />
+    <title>Liesl</title>
+    <script>
+      // Apply stored theme before first paint to avoid a flash.
+      (function () {
+        try {
+          var t = localStorage.getItem('liesl.theme');
+          if (t) document.documentElement.setAttribute('data-theme', t);
+        } catch (e) {}
+      })();
+    </script>
+    <script type="module" crossorigin src="/tablet-reader/assets/index-DO9QUZpw.js"></script>
+    <link rel="stylesheet" crossorigin href="/tablet-reader/assets/index-Bur_EFta.css">
+  <link rel="manifest" href="/tablet-reader/manifest.webmanifest">
+<meta name="theme-color" content="#151515">
+<link rel="icon" href="/tablet-reader/favicon.ico" sizes="48x48">
+<link rel="icon" href="/tablet-reader/icon.svg" sizes="any" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/tablet-reader/apple-touch-icon-180x180.png"></head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
