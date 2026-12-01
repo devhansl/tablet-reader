@@ -5,6 +5,7 @@ import { THEMES } from '../theme/themes';
 import { useTheme } from '../theme/ThemeContext';
 import { BackupSection } from '../settings/BackupSection';
 import { OfflineSection, StorageSection } from '../settings/StorageSection';
+import { SleepGuardSection } from '../settings/SleepGuardSection';
 import { useEffect } from 'react';
 
 export function SettingsPage() {
@@ -64,6 +65,7 @@ export function SettingsPage() {
         <div id="sicherung" className="scroll-mt-6">
           <BackupSection />
         </div>
+        <SleepGuardSection />
         <StorageSection />
         <OfflineSection />
       </div>

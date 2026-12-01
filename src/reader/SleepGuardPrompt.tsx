@@ -2,7 +2,7 @@ import { Moon } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 
 /** "Noch da?" – any touch answers it; unanswered, "Display immer an" switches off. */
-export function SleepGuardPrompt({ secondsLeft, onConfirm }: { secondsLeft: number; onConfirm: () => void }) {
+export function SleepGuardPrompt({ minutes, secondsLeft, onConfirm }: { minutes: number; secondsLeft: number; onConfirm: () => void }) {
   return (
     <div
       className="absolute inset-0 z-40 flex items-center justify-center bg-black/40"
@@ -24,7 +24,7 @@ export function SleepGuardPrompt({ secondsLeft, onConfirm }: { secondsLeft: numb
           Noch da?
         </h2>
         <p id="sleep-text" className="text-muted">
-          Seit 10 Minuten keine Berührung. Tippe irgendwo, um weiterzulesen – sonst wird „Display immer an“ in{' '}
+          Seit {minutes} {minutes === 1 ? 'Minute' : 'Minuten'} keine Berührung. Tippe irgendwo, um weiterzulesen – sonst wird „Display immer an“ in{' '}
           <span className="font-medium text-text tabular-nums">{secondsLeft} s</span> ausgeschaltet.
         </p>
         <Button variant="primary" className="mt-2" onClick={onConfirm}>

@@ -53,4 +53,13 @@ describe('useSleepGuard', () => {
     expect(result.current.asking).toBe(false);
     expect(onTimeout).not.toHaveBeenCalled();
   });
+
+  it('uses the waiting time chosen in the settings', () => {
+    const onTimeout = vi.fn();
+    const { result } = renderHook(() => useSleepGuard(true, onTimeout, 2 * 60_000));
+    advance(2 * 60_000 - 2_000);
+    expect(result.current.asking).toBe(false);
+    advance(3_000);
+    expect(result.current.asking).toBe(true);
+  });
 });

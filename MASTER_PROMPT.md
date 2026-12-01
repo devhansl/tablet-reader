@@ -2,7 +2,7 @@
 
 ## Projektziel
 
-Entwickle eine hochwertige, vollständig offlinefähige E-Book-Reader-PWA für das Samsung Galaxy Tab S11 Ultra.
+Entwickle eine hochwertige, vollständig offlinefähige E-Book-Reader-PWA, gemacht für Tablets und ebenso am PC nutzbar.
 
 Die App soll importierte PDF-Dateien lokal verwalten und ein erstklassiges Leseerlebnis mit verschiedenen Darstellungsmodi bieten.
 
@@ -98,9 +98,9 @@ Optimiert für große Tablet-Displays und Hoch-/Querformat.
 - Letzte gelesene Bücher
 - Vollbildmodus
 
-## Zielgerät
+## Zielgeräte
 
-Samsung Galaxy Tab S11 Ultra.
+Tablets, insbesondere mit großem Display; die App funktioniert ebenso am PC.
 
 Prioritäten:
 - Optimale Nutzung des großen Displays

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-/** Without any touch for this long while "Display immer an" is on, ask whether the reader is still there. */
+/** Default: without any touch for this long while "Display immer an" is on, ask whether the reader is still there. */
 export const SLEEP_IDLE_MS = 10 * 60_000;
 /** Time to answer before "Display immer an" switches itself off. */
 export const SLEEP_ANSWER_MS = 30_000;
@@ -10,7 +10,7 @@ export const SLEEP_ANSWER_MS = 30_000;
  * input, a question appears; unanswered, `onTimeout` switches the wake lock off
  * so the system's display timeout takes over again.
  */
-export function useSleepGuard(active: boolean, onTimeout: () => void) {
+export function useSleepGuard(active: boolean, onTimeout: () => void, idleMs = SLEEP_IDLE_MS) {
   const [askingSince, setAskingSince] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const lastInput = useRef(Date.now());
@@ -44,7 +44,7 @@ export function useSleepGuard(active: boolean, onTimeout: () => void) {
       const since = askingRef.current;
       if (since !== null) setNow(t);
       if (since === null) {
-        if (t - lastInput.current >= SLEEP_IDLE_MS) {
+        if (t - lastInput.current >= idleMs) {
           setNow(t);
           ask(t);
         }
@@ -58,7 +58,7 @@ export function useSleepGuard(active: boolean, onTimeout: () => void) {
       for (const e of events) window.removeEventListener(e, onInput, { capture: true });
       window.clearInterval(timer);
     };
-  }, [active, ask]);
+  }, [active, ask, idleMs]);
 
   const secondsLeft = askingSince === null ? 0 : Math.max(0, Math.ceil((SLEEP_ANSWER_MS - (now - askingSince)) / 1000));
   return { asking: askingSince !== null, secondsLeft, confirm };

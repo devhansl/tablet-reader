@@ -21,7 +21,8 @@ export function chromePath() {
 /** A large Android tablet: 2960×1848 px at device pixel ratio 2. */
 export const TABLET_LANDSCAPE = { width: 1480, height: 924, deviceScaleFactor: 2, isMobile: true, hasTouch: true, isLandscape: true };
 export const TABLET_PORTRAIT = { width: 924, height: 1480, deviceScaleFactor: 2, isMobile: true, hasTouch: true, isLandscape: false };
-const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 15; SM-X930) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+// Chrome's reduced user agent on Android (no device model).
+const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
 
 /** A fresh, isolated browser context (own IndexedDB, service worker) emulating the tablet. */
 export async function openTablet(ctx, viewport = TABLET_LANDSCAPE) {

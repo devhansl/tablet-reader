@@ -2,7 +2,7 @@
 
 ## Projekt
 
-Premium E-Book Reader als lokale, offlinefähige PWA für Samsung Galaxy Tab S11 Ultra.
+Premium E-Book Reader als lokale, offlinefähige PWA, gemacht für Tablets und ebenso am PC nutzbar.
 
 Der vollständige Projektauftrag und die Entwicklungsphasen stehen in `MASTER_PROMPT.md`.
 

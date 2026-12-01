@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useCachedLiveQuery } from '../db/useCachedQuery';
 import { BookMarked, Search, SearchX, X } from 'lucide-react';
 import { db } from '../db/db';
 import type { Book, Bookmark } from '../db/types';
@@ -25,8 +25,8 @@ function normalize(value: string): string {
 
 /** Library-wide bookmark overview, grouped by book. */
 export function BookmarksPage() {
-  const bookmarks = useLiveQuery(() => db.bookmarks.toArray(), []);
-  const books = useLiveQuery(() => db.books.toArray(), []);
+  const bookmarks = useCachedLiveQuery('bookmarks', () => db.bookmarks.toArray());
+  const books = useCachedLiveQuery('books', () => db.books.toArray());
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const navigate = useNavigate();

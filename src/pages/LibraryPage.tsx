@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useCachedLiveQuery } from '../db/useCachedQuery';
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, FilePlus2, LayoutGrid, Library, List, Search, SearchX, X } from 'lucide-react';
 import { db } from '../db/db';
 import { PageHeader } from '../components/layout/PageHeader';
@@ -27,8 +27,8 @@ const VIEW_OPTIONS = [
 ];
 
 export function LibraryPage() {
-  const books = useLiveQuery(() => db.books.toArray(), []);
-  const collections = useLiveQuery(() => db.collections.toArray(), []);
+  const books = useCachedLiveQuery('books', () => db.books.toArray());
+  const collections = useCachedLiveQuery('collections', () => db.collections.toArray());
   const [manageOpen, setManageOpen] = useState(false);
   const [prefs, setPrefs] = useLibraryPrefs();
   const [search, setSearch] = useState('');

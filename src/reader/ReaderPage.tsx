@@ -12,6 +12,7 @@ import { buildGroups, clamp, FLIP_DURATION, groupIndexOf, isFlipMode, isSelfPagi
 import { useFullscreen, usePdfDocument } from './hooks';
 import { useWakeLock } from './useWakeLock';
 import { useSleepGuard } from './useSleepGuard';
+import { loadSleepMinutes } from './sleepGuardPrefs';
 import { InfoOverlay, useInfoPrefs } from './infoOverlay';
 import { SleepGuardPrompt } from './SleepGuardPrompt';
 import { useReadAloud } from './readAloud';
@@ -121,10 +122,12 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
     wakeLock.toggle();
   };
   // Falling-asleep protection: "Display immer an" switches itself off when nobody answers.
-  const sleepGuard = useSleepGuard(wakeLock.enabled, () => {
+  // Waiting time from Einstellungen → Einschlafsicherung (0 = never ask).
+  const [sleepMinutes] = useState(loadSleepMinutes);
+  const sleepGuard = useSleepGuard(wakeLock.enabled && sleepMinutes > 0, () => {
     wakeLock.disable();
     setNotice('Display immer an wurde ausgeschaltet – es gilt wieder das Display-Timeout des Systems.');
-  });
+  }, sleepMinutes * 60_000);
   const [info, setInfo] = useInfoPrefs();
   // The info display moves with the toolbars and stays visible next to an open side panel,
   // so changes in the reading settings show live.
@@ -472,7 +475,7 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
         insets={infoInsets}
       />
 
-      {sleepGuard.asking && <SleepGuardPrompt secondsLeft={sleepGuard.secondsLeft} onConfirm={sleepGuard.confirm} />}
+      {sleepGuard.asking && <SleepGuardPrompt minutes={sleepMinutes} secondsLeft={sleepGuard.secondsLeft} onConfirm={sleepGuard.confirm} />}
 
       {bookmarked && (
         <div aria-hidden="true" data-testid="bookmark-ribbon" className="bookmark-ribbon pointer-events-none absolute top-0 right-[12%] z-10" />
