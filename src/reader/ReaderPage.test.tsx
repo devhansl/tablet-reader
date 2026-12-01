@@ -401,6 +401,57 @@ describe('ReaderPage', () => {
     expect((await db.books.get('r'))?.reader).toMatchObject({ mode: 'scroll', sepiaStrength: 0.8 });
   });
 
+  it('info display: items, position, opacity and size selectable, all or none', async () => {
+    localStorage.removeItem('folio.info');
+    const user = userEvent.setup();
+    await openReader({ reader: { mode: 'single' }, progress: 0.25, readingTimeMs: 95 * 60_000 });
+    await user.keyboard('{ArrowRight}'); // hides the toolbars
+    const overlay = () => screen.queryByTestId('info-overlay');
+    expect(overlay()).toHaveTextContent('5 / 10');
+
+    await user.keyboard('{ArrowLeft}');
+    await user.click(screen.getByRole('button', { name: 'Leseeinstellungen', hidden: true }));
+    await user.click(screen.getByRole('switch', { name: 'Fortschritt in Prozent' }));
+    await user.click(screen.getByRole('switch', { name: 'Lesezeit in diesem Buch' }));
+    await user.click(screen.getByRole('radio', { name: 'Oben' }));
+    await user.click(screen.getByRole('radio', { name: 'Rechts' }));
+    fireEvent.change(screen.getByRole('slider', { name: 'Deckkraft' }), { target: { value: '0.4' } });
+    fireEvent.change(screen.getByRole('slider', { name: 'Textgröße' }), { target: { value: '1.5' } });
+    await user.click(screen.getByRole('button', { name: 'Leseeinstellungen schließen' }));
+    await user.keyboard('{ArrowRight}');
+    const shown = overlay()!;
+    expect(shown).toHaveTextContent(/5 \/ 10.*\d+ %.*1 Std\. 35 Min\./);
+    expect(shown.className).toMatch(/top-3/);
+    expect(shown.className).toMatch(/right-3/);
+    expect(shown.style.opacity).toBe('0.4');
+    expect(shown.style.fontSize).toBe('1.125rem');
+    // Same for all books, remembered.
+    expect(JSON.parse(localStorage.getItem('folio.info')!)).toMatchObject({ vertical: 'top', horizontal: 'right', items: { pages: true, percent: true, bookTime: true } });
+
+    // None at all.
+    await user.keyboard('{ArrowLeft}');
+    await user.click(screen.getByRole('button', { name: 'Leseeinstellungen', hidden: true }));
+    for (const name of ['Seitenzahl (x / y)', 'Fortschritt in Prozent', 'Lesezeit in diesem Buch']) await user.click(screen.getByRole('switch', { name }));
+    expect(screen.queryByRole('slider', { name: 'Deckkraft' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Leseeinstellungen schließen' }));
+    await user.keyboard('{ArrowRight}');
+    expect(document.querySelector('header')).toHaveAttribute('aria-hidden', 'true');
+    expect(overlay()).toBeNull();
+    localStorage.removeItem('folio.info');
+  });
+
+  it('page slider shows a picture of the target page while dragging', async () => {
+    await openReader({ reader: { mode: 'single' } });
+    const slider = screen.getByRole('slider', { name: 'Seite wählen' });
+    fireEvent.change(slider, { target: { value: '8' } });
+    const preview = screen.getByTestId('slider-preview');
+    expect(preview).toHaveTextContent('Seite 8');
+    await waitFor(() => expect(preview.querySelector('[data-page="8"], canvas')).not.toBeNull());
+    fireEvent.pointerUp(slider);
+    expect(screen.queryByTestId('slider-preview')).not.toBeInTheDocument();
+    expect(pageInput()).toHaveValue('8');
+  });
+
   it('shows an error for missing books', async () => {
     const router = createMemoryRouter([{ path: '/lesen/:bookId', element: <ReaderPage /> }], { initialEntries: ['/lesen/x'] });
     render(<RouterProvider router={router} />);

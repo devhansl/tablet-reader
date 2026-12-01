@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { AlertCircle, Loader2, Sun } from 'lucide-react';
+import { AlertCircle, Info, Loader2 } from 'lucide-react';
 import { db } from '../db/db';
 import type { Book, ReaderSettings } from '../db/types';
 import { saveReaderSettings, saveReadingPosition } from '../library/bookRepository';
@@ -11,6 +11,11 @@ import type { PDFDocumentProxy } from '../pdf/pdfjs';
 import { buildGroups, clamp, FLIP_DURATION, groupIndexOf, isFlipMode, isSelfPaging, progressFor, resolveSettings } from './layout';
 import { useFullscreen, usePdfDocument } from './hooks';
 import { useWakeLock } from './useWakeLock';
+import { useSleepGuard } from './useSleepGuard';
+import { InfoOverlay, useInfoPrefs } from './infoOverlay';
+import { SleepGuardPrompt } from './SleepGuardPrompt';
+import { useReadAloud } from './readAloud';
+import { PageCanvas } from './PageCanvas';
 import { attachDetectionStore } from './contentBox';
 import { PagedView } from './PagedView';
 import { ScrollView, type ScrollHandle } from './ScrollView';
@@ -112,6 +117,12 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
     );
     wakeLock.toggle();
   };
+  // Falling-asleep protection: "Display immer an" switches itself off when nobody answers.
+  const sleepGuard = useSleepGuard(wakeLock.enabled, () => {
+    wakeLock.disable();
+    setNotice('Display immer an wurde ausgeschaltet – es gilt wieder das Display-Timeout des Systems.');
+  });
+  const [info, setInfo] = useInfoPrefs();
   useEffect(() => {
     if (wakeLock.enabled && wakeLock.failed) setNotice('Display immer an wurde vom System abgelehnt (z. B. im Energiesparmodus).');
   }, [wakeLock.enabled, wakeLock.failed]);
@@ -283,7 +294,13 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
     return pages;
   }, [firstVisible, lastVisible]);
 
-  useReadingTracker(book.id, activePages);
+  const sessionMs = useReadingTracker(book.id, activePages);
+  const readAloud = useReadAloud({ doc, pageCount, firstVisible, lastVisible, goTo, onMessage: setNotice });
+  const toggleReadAloud = () => {
+    if (!readAloud.speaking) setNotice(`Vorlesen ab Seite ${firstVisible} – Blättern springt mit, erneut tippen beendet.`);
+    readAloud.toggle();
+  };
+  const previewWidth = Math.round(Math.min(150, 200 * aspect));
 
   const bookmarks = useLiveQuery(() => db.bookmarks.where('bookId').equals(book.id).toArray(), [book.id]) ?? [];
   const bookmarked = bookmarks.some((b) => activePages.includes(b.page));
@@ -371,6 +388,7 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
         onOpenSearch={() => setPanel('search')}
         fullscreen={fullscreen}
         wakeLock={{ ...wakeLock, toggle: toggleWakeLock }}
+        readAloud={readAloud.supported ? { speaking: readAloud.speaking, toggle: toggleReadAloud } : undefined}
       />
       <ReaderBottomBar
         visible={uiVisible}
@@ -380,6 +398,9 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
         progress={progress}
         pageFit={settings.pageFit}
         onToggleFit={toggleFit}
+        renderPreview={(p) => (
+          <PageCanvas doc={doc} pageNumber={p} width={previewWidth} height={Math.round(previewWidth / aspect)} pagesOnScreen={8} flat />
+        )}
         canPrev={canPrev}
         canNext={canNext}
         onPrev={prev}
@@ -393,16 +414,23 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
           data-testid="reader-notice"
           className="pointer-events-none absolute top-20 left-1/2 z-30 flex max-w-[90%] -translate-x-1/2 items-center gap-3 rounded-2xl border border-border bg-surface px-5 py-3 text-sm shadow-soft"
         >
-          <Sun size={18} className="shrink-0 text-accent" aria-hidden="true" />
+          <Info size={18} className="shrink-0 text-accent" aria-hidden="true" />
           {notice}
         </div>
       )}
 
       {!uiVisible && (
-        <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-black/45 px-3 py-1 text-xs text-white tabular-nums">
-          {firstVisible} / {pageCount}
-        </div>
+        <InfoOverlay
+          prefs={info}
+          page={firstVisible}
+          lastPage={lastVisible}
+          pageCount={pageCount}
+          progress={progress}
+          bookTimeMs={book.readingTimeMs + sessionMs}
+        />
       )}
+
+      {sleepGuard.asking && <SleepGuardPrompt secondsLeft={sleepGuard.secondsLeft} onConfirm={sleepGuard.confirm} />}
 
       {bookmarked && (
         <div aria-hidden="true" data-testid="bookmark-ribbon" className="bookmark-ribbon pointer-events-none absolute top-0 right-[12%] z-10" />
@@ -449,6 +477,8 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
       {panel === 'settings' && (
         <ReaderSettingsPanel
           settings={settings}
+          info={info}
+          onInfoChange={setInfo}
           // Slider values arrive continuously: shown at once, stored with a short delay.
           onChange={(patch) => ('sepiaStrength' in patch || 'nightBrightness' in patch ? setSliderSettings(patch) : updateSettings(patch))}
           onClose={closePanel}

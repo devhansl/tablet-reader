@@ -4,8 +4,13 @@ import { THEMES } from '../theme/themes';
 import { useTheme } from '../theme/ThemeContext';
 import { BackupSection } from '../settings/BackupSection';
 import { OfflineSection, StorageSection } from '../settings/StorageSection';
+import { useEffect } from 'react';
 
 export function SettingsPage() {
+  // "Jetzt sichern" from the library reminder jumps straight to the backup section.
+  useEffect(() => {
+    if (window.location.hash === '#sicherung') document.getElementById('sicherung')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, []);
   const { theme, setTheme } = useTheme();
 
   return (
@@ -55,7 +60,9 @@ export function SettingsPage() {
         </div>
       </section>
       <div className="grid max-w-5xl gap-10 px-10 pb-16 lg:px-14">
-        <BackupSection />
+        <div id="sicherung" className="scroll-mt-6">
+          <BackupSection />
+        </div>
         <StorageSection />
         <OfflineSection />
       </div>

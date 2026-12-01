@@ -98,6 +98,7 @@ describe('StatsPage', () => {
   });
 
   it('shows totals, a daily chart with table view and recently read books', async () => {
+    localStorage.removeItem('folio.stats');
     const user = userEvent.setup();
     const today = dayKey(Date.now());
     const yesterday = dayKey(Date.now() - 86_400_000);
@@ -112,7 +113,7 @@ describe('StatsPage', () => {
     renderAt(<StatsPage />);
 
     expect(await screen.findByText('Lesezeit gesamt')).toBeInTheDocument();
-    expect(screen.getAllByText('40 Min.').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('0,67 Stunden').length).toBeGreaterThan(0);
     expect(screen.getByText('2 Tage')).toBeInTheDocument();
     // The chart appears once its container has been measured.
     expect(await screen.findByRole('img', { name: /Lesezeit pro Tag/ })).toBeInTheDocument();
@@ -125,6 +126,25 @@ describe('StatsPage', () => {
     const recent = screen.getByRole('link', { name: /Roman/ });
     expect(recent).toHaveAttribute('href', '/lesen/r');
     // 60 pages left at 1 minute per page.
-    expect(recent).toHaveTextContent('60 Seiten · ca. 1 Std.');
+    expect(recent).toHaveTextContent('60 Seiten · ca. 1 Stunde');
+
+    // Selectable time unit, remembered.
+    await user.click(screen.getByRole('radio', { name: 'Minuten' }));
+    expect(screen.getAllByText('40 Minuten').length).toBeGreaterThan(0);
+    expect(JSON.parse(localStorage.getItem('folio.stats')!)).toMatchObject({ unit: 'min' });
+    await user.click(screen.getByRole('radio', { name: 'Tage' }));
+    expect(screen.getAllByText('0,03 Tage').length).toBeGreaterThan(0);
+
+    // Daily goal: default 20 min, 30 min read today, reached today, not yesterday (only 10 min).
+    const goal = screen.getByRole('region', { name: 'Tagesziel' });
+    expect(goal).toHaveTextContent('Tagesziel erreicht');
+    expect(goal).toHaveTextContent('Ziel an 1 Tag in Folge erreicht');
+    await user.click(screen.getByRole('button', { name: 'Tagesziel erhöhen' }));
+    await user.click(screen.getByRole('button', { name: 'Tagesziel erhöhen' }));
+    expect(goal).toHaveTextContent('30 Min. von 30 Min.');
+    await user.click(screen.getByRole('button', { name: 'Tagesziel erhöhen' }));
+    expect(goal).not.toHaveTextContent('Tagesziel erreicht');
+    await user.click(screen.getByRole('button', { name: 'Diagramm' }));
+    expect(await screen.findByTestId('goal-line')).toHaveTextContent('Ziel 35 Min.');
   });
 });

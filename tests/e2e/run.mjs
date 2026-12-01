@@ -13,8 +13,9 @@ import doublePages from './suites/double-pages.mjs';
 import pageView from './suites/page-view.mjs';
 import comfort from './suites/comfort.mjs';
 import offlineBackup from './suites/offline-backup.mjs';
+import extras from './suites/extras.mjs';
 
-const suites = { 'library-reader': libraryReader, gestures, 'double-pages': doublePages, 'page-view': pageView, comfort, 'offline-backup': offlineBackup };
+const suites = { 'library-reader': libraryReader, gestures, 'double-pages': doublePages, 'page-view': pageView, comfort, 'offline-backup': offlineBackup, extras };
 
 if (!existsSync('dist/index.html')) {
   console.error('dist/ fehlt – zuerst "npm run build" ausführen.');

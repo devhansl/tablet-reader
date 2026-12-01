@@ -20,6 +20,8 @@ export interface WakeLockState {
   /** Last request was refused, e.g. by the battery saver. */
   failed: boolean;
   toggle: () => void;
+  /** Switch off (e.g. by the falling-asleep protection). */
+  disable: () => void;
 }
 
 /**
@@ -71,18 +73,20 @@ export function useWakeLock(): WakeLockState {
     };
   }, [supported, enabled]);
 
-  const toggle = useCallback(() => {
+  const set = useCallback((next: (prev: boolean) => boolean) => {
     setEnabled((prev) => {
-      const next = !prev;
+      const value = next(prev);
       try {
-        localStorage.setItem(STORAGE_KEY, next ? 'on' : 'off');
+        localStorage.setItem(STORAGE_KEY, value ? 'on' : 'off');
       } catch {
         // Preference is optional.
       }
-      return next;
+      return value;
     });
     setFailed(false);
   }, []);
+  const toggle = useCallback(() => set((prev) => !prev), [set]);
+  const disable = useCallback(() => set(() => false), [set]);
 
-  return { supported, enabled, active, failed, toggle };
+  return { supported, enabled, active, failed, toggle, disable };
 }

@@ -1,25 +1,23 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { recordReading } from './readingRepository';
 
 const TICK_MS = 5_000;
 const FLUSH_MS = 30_000;
-/** Without any interaction for this long, time no longer counts as reading. */
-export const IDLE_MS = 3 * 60_000;
 
 /**
- * Measures active reading time (app visible and user not idle) and the
- * distinct pages viewed, persisting both periodically.
+ * Measures reading time – counted whenever the book is open and the app is in
+ * the foreground (touching is not required) – and the distinct pages viewed,
+ * persisting both periodically. Returns the reading time of this session.
  */
-export function useReadingTracker(bookId: string, visiblePages: readonly number[]): void {
-  const lastActivity = useRef(Date.now());
+export function useReadingTracker(bookId: string, visiblePages: readonly number[]): number {
   const lastTick = useRef(Date.now());
   const pendingMs = useRef(0);
   const pendingPages = useRef(0);
   const seen = useRef(new Set<number>());
+  const [sessionMs, setSessionMs] = useState(0);
 
   const pagesKey = visiblePages.join(',');
   useEffect(() => {
-    lastActivity.current = Date.now();
     for (const page of visiblePages) {
       if (!seen.current.has(page)) {
         seen.current.add(page);
@@ -39,12 +37,13 @@ export function useReadingTracker(bookId: string, visiblePages: readonly number[
     };
     const tick = () => {
       const now = Date.now();
+      // Capped, so a suspended tab (timers frozen) never adds a long gap at once.
       const elapsed = Math.min(now - lastTick.current, TICK_MS * 2);
       lastTick.current = now;
-      if (document.visibilityState === 'visible' && now - lastActivity.current < IDLE_MS) pendingMs.current += elapsed;
-    };
-    const markActive = () => {
-      lastActivity.current = Date.now();
+      if (document.visibilityState === 'visible' && elapsed > 0) {
+        pendingMs.current += elapsed;
+        setSessionMs((ms) => ms + elapsed);
+      }
     };
     const onVisibility = () => {
       tick();
@@ -55,19 +54,18 @@ export function useReadingTracker(bookId: string, visiblePages: readonly number[
     lastTick.current = Date.now();
     const tickTimer = window.setInterval(tick, TICK_MS);
     const flushTimer = window.setInterval(flush, FLUSH_MS);
-    const events = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
-    for (const e of events) window.addEventListener(e, markActive, { passive: true });
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', flush);
 
     return () => {
       window.clearInterval(tickTimer);
       window.clearInterval(flushTimer);
-      for (const e of events) window.removeEventListener(e, markActive);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', flush);
       tick();
       flush();
     };
   }, [bookId]);
+
+  return sessionMs;
 }

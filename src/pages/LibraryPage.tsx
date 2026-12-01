@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, FilePlus2, LayoutGrid, Library, List, Search, SearchX, X } from 'lucide-react';
 import { db } from '../db/db';
@@ -16,6 +17,8 @@ import { useImport } from '../library/useImport';
 import { BookGrid, BookList } from '../library/components/BookCollection';
 import { EditBookDialog } from '../library/components/EditBookDialog';
 import { ImportStatus } from '../library/components/ImportStatus';
+import { takeSharedFiles } from '../library/sharedFiles';
+import { BackupReminder } from '../backup/backupReminder';
 
 const STATUS_OPTIONS = (Object.keys(STATUS_LABELS) as StatusFilter[]).map((value) => ({ value, label: STATUS_LABELS[value] }));
 const VIEW_OPTIONS = [
@@ -33,6 +36,22 @@ export function LibraryPage() {
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const importer = useImport();
+  const runImport = importer.run;
+
+  // PDFs shared to Folio from another app (Android "Teilen") are imported right away.
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const shared = params.has('geteilt');
+  useEffect(() => {
+    let active = true;
+    void takeSharedFiles().then((files) => {
+      if (active && files.length > 0) void runImport(files);
+    });
+    if (shared) void navigate('/', { replace: true });
+    return () => {
+      active = false;
+    };
+  }, [shared, navigate, runImport]);
 
   // A deleted collection falls back to all books.
   const shelf =
@@ -99,6 +118,7 @@ export function LibraryPage() {
         actions={importButton}
       />
 
+      {books && <BackupReminder books={books} />}
       {continueBook && <ContinueReading book={continueBook} />}
 
       {books && total > 0 && (

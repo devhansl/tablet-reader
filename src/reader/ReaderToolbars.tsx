@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -18,6 +18,7 @@ import {
   Search,
   Crop,
   Sun,
+  Volume2,
 } from 'lucide-react';
 import type { ReaderMode, ReaderSettings } from '../db/types';
 import { IconButton } from '../components/ui/Button';
@@ -49,6 +50,8 @@ interface TopBarProps {
   fullscreen: { supported: boolean; active: boolean; toggle: () => void };
   /** "Always on": keep the display awake while reading. */
   wakeLock: WakeLockState;
+  /** Read aloud with the device's speech output (absent when unsupported). */
+  readAloud?: { speaking: boolean; toggle: () => void };
 }
 
 export function ReaderTopBar(props: TopBarProps) {
@@ -80,6 +83,16 @@ export function ReaderTopBar(props: TopBarProps) {
       />
       <IconButton icon={BookMarked} label="Lesezeichen anzeigen" onClick={props.onOpenBookmarks} />
       <IconButton icon={Search} label="Im Buch suchen" onClick={props.onOpenSearch} />
+      {props.readAloud && (
+        <IconButton
+          icon={Volume2}
+          label="Vorlesen"
+          title={props.readAloud.speaking ? 'Vorlesen beenden' : 'Ab dieser Seite vorlesen'}
+          aria-pressed={props.readAloud.speaking}
+          active={props.readAloud.speaking}
+          onClick={props.readAloud.toggle}
+        />
+      )}
       <div className="mx-1 h-8 w-px shrink-0 bg-border" />
       <SegmentedControl label="Ansichtsmodus" value={settings.mode} options={MODE_OPTIONS} onChange={(mode) => onSettingsChange({ mode })} iconOnly />
       <IconButton icon={GalleryThumbnails} label="Seitenübersicht" onClick={props.onOpenOverview} />
@@ -122,12 +135,25 @@ interface BottomBarProps {
   onPrev: () => void;
   onNext: () => void;
   onGoTo: (page: number) => void;
+  /** Small picture of a page, shown above the slider while dragging. */
+  renderPreview?: (page: number) => ReactNode;
+}
+
+/** Waits until dragging pauses briefly, so not every page passed over gets rendered. */
+function useSettled<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(value), ms);
+    return () => window.clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
 }
 
 export function ReaderBottomBar(props: BottomBarProps) {
   const { visible, firstPage, lastPage, pageCount, progress, canPrev, canNext, onPrev, onNext, onGoTo } = props;
   const [input, setInput] = useState(String(firstPage));
   const [slider, setSlider] = useState<number | null>(null);
+  const previewPage = useSettled(slider, 90);
 
   useEffect(() => setInput(String(firstPage)), [firstPage]);
 
@@ -148,8 +174,14 @@ export function ReaderBottomBar(props: BottomBarProps) {
       <IconButton icon={ChevronLeft} label="Vorherige Seite" onClick={onPrev} disabled={!canPrev} size="lg" />
       <div className="relative flex min-w-0 flex-1 items-center">
         {slider !== null && (
-          <div className="pointer-events-none absolute -top-12 left-1/2 -translate-x-1/2 rounded-lg bg-text px-3 py-1.5 text-sm font-medium text-bg tabular-nums">
-            Seite {slider}
+          <div
+            data-testid="slider-preview"
+            className="pointer-events-none absolute bottom-full mb-4 flex -translate-x-1/2 flex-col items-center gap-2 rounded-xl bg-text p-2 text-sm font-medium text-bg tabular-nums shadow-soft"
+            // Follows the slider thumb, kept inside the bar.
+            style={{ left: `clamp(5rem, ${pageCount > 1 ? ((slider - 1) / (pageCount - 1)) * 100 : 50}%, calc(100% - 5rem))` }}
+          >
+            {props.renderPreview && previewPage !== null && <div className="overflow-hidden rounded-md bg-white">{props.renderPreview(previewPage)}</div>}
+            <span className="px-1">Seite {slider}</span>
           </div>
         )}
         <input

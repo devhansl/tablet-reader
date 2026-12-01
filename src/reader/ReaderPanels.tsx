@@ -5,6 +5,7 @@ import { Button, IconButton } from '../components/ui/Button';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { BookmarkItem } from '../bookmarks/BookmarkItem';
 import { sortBookmarks } from '../bookmarks/bookmarkRepository';
+import type { InfoHorizontal, InfoItem, InfoPrefs, InfoVertical } from './infoOverlay';
 
 export function SidePanel({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
@@ -151,12 +152,14 @@ function Switch({ label, checked, onChange }: { label: string; checked: boolean;
 
 interface SettingsPanelProps {
   settings: ReaderSettings;
+  info: InfoPrefs;
+  onInfoChange: (patch: Partial<InfoPrefs>) => void;
   onChange: (patch: Partial<ReaderSettings>) => void;
   onClose: () => void;
 }
 
 /** Per-book reader settings. */
-export function ReaderSettingsPanel({ settings, onChange, onClose }: SettingsPanelProps) {
+export function ReaderSettingsPanel({ settings, info, onInfoChange, onChange, onClose }: SettingsPanelProps) {
   return (
     <SidePanel title="Leseeinstellungen" onClose={onClose}>
       <p className="px-6 pt-5 text-sm text-muted">Die Einstellungen gelten für dieses Buch.</p>
@@ -206,6 +209,54 @@ export function ReaderSettingsPanel({ settings, onChange, onClose }: SettingsPan
           </Row>
         )}
       </div>
+      <InfoSettings info={info} onChange={onInfoChange} />
     </SidePanel>
+  );
+}
+
+const INFO_ITEMS: Array<{ key: InfoItem; label: string }> = [
+  { key: 'pages', label: 'Seitenzahl (x / y)' },
+  { key: 'percent', label: 'Fortschritt in Prozent' },
+  { key: 'bookTime', label: 'Lesezeit in diesem Buch' },
+];
+const INFO_VERTICAL = [
+  { value: 'top' as InfoVertical, label: 'Oben' },
+  { value: 'bottom' as InfoVertical, label: 'Unten' },
+];
+const INFO_HORIZONTAL = [
+  { value: 'left' as InfoHorizontal, label: 'Links' },
+  { value: 'center' as InfoHorizontal, label: 'Mitte' },
+  { value: 'right' as InfoHorizontal, label: 'Rechts' },
+];
+
+/** Info display over the page (shown while the toolbars are hidden); the same for all books. */
+function InfoSettings({ info, onChange }: { info: InfoPrefs; onChange: (patch: Partial<InfoPrefs>) => void }) {
+  const anyShown = Object.values(info.items).some(Boolean);
+  return (
+    <section aria-labelledby="info-heading" className="mt-2 border-t-8 border-surface-2">
+      <h3 id="info-heading" className="px-6 pt-5 font-semibold">
+        Info-Anzeige
+      </h3>
+      <p className="px-6 pt-1 text-sm text-muted">Erscheint über der Seite, wenn die Leisten ausgeblendet sind. Gilt für alle Bücher.</p>
+      <div className="divide-y divide-border">
+        {INFO_ITEMS.map(({ key, label }) => (
+          <Switch key={key} label={label} checked={info.items[key]} onChange={(v) => onChange({ items: { ...info.items, [key]: v } })} />
+        ))}
+        {anyShown && (
+          <>
+            <Row label="Position">
+              <div className="flex flex-wrap gap-2">
+                <SegmentedControl label="Position vertikal" value={info.vertical} options={INFO_VERTICAL} onChange={(vertical) => onChange({ vertical })} />
+                <SegmentedControl label="Position horizontal" value={info.horizontal} options={INFO_HORIZONTAL} onChange={(horizontal) => onChange({ horizontal })} />
+              </div>
+            </Row>
+            <Row label="Darstellung">
+              <Slider label="Deckkraft" min={0.2} max={1} value={info.opacity} left="dezent" right="deutlich" onChange={(opacity) => onChange({ opacity })} />
+              <Slider label="Textgröße" min={0.8} max={1.8} value={info.size} left="klein" right="groß" onChange={(size) => onChange({ size })} />
+            </Row>
+          </>
+        )}
+      </div>
+    </section>
   );
 }

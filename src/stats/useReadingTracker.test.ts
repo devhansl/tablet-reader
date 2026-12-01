@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderHook } from '@testing-library/react';
-import { IDLE_MS, useReadingTracker } from './useReadingTracker';
+import { act, renderHook } from '@testing-library/react';
+import { useReadingTracker } from './useReadingTracker';
 
 const record = vi.hoisted(() => vi.fn(async (_bookId: string, _ms: number, _pages: number) => {}));
 vi.mock('./readingRepository', () => ({ recordReading: record }));
@@ -26,12 +26,24 @@ describe('useReadingTracker', () => {
     expect(totals.ms).toBeLessThanOrEqual(26_000);
   });
 
-  it('stops counting when the reader is idle', () => {
-    const { unmount } = renderHook(() => useReadingTracker('b', [1]));
-    vi.advanceTimersByTime(IDLE_MS + 10 * 60_000);
+  it('keeps counting without touching while the book is open (reading a long page)', () => {
+    const { result, unmount } = renderHook(() => useReadingTracker('b', [1]));
+    act(() => vi.advanceTimersByTime(10 * 60_000));
+    expect(result.current).toBeGreaterThanOrEqual(9.9 * 60_000);
     unmount();
     const ms = record.mock.calls.reduce((sum, [, t]) => sum + t, 0);
-    expect(ms).toBeLessThanOrEqual(IDLE_MS + 5_000);
+    expect(ms).toBeGreaterThanOrEqual(9.9 * 60_000);
+  });
+
+  it('stops counting while the app is in the background', () => {
+    const { result } = renderHook(() => useReadingTracker('b', [1]));
+    act(() => vi.advanceTimersByTime(10_000));
+    const before = result.current;
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    act(() => document.dispatchEvent(new Event('visibilitychange')));
+    act(() => vi.advanceTimersByTime(5 * 60_000));
+    expect(result.current - before).toBeLessThan(6_000);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
   });
 
   it('flushes periodically while reading', () => {

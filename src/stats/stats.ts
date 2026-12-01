@@ -95,3 +95,44 @@ export function formatDuration(ms: number): string {
   const rest = minutes % 60;
   return rest ? `${hours} Std. ${rest} Min.` : `${hours} Std.`;
 }
+
+const UNIT_MS = { min: 60_000, h: 3_600_000, d: 86_400_000, y: 365.25 * 86_400_000 } as const;
+const UNIT_LABEL = {
+  min: ['Minute', 'Minuten'],
+  h: ['Stunde', 'Stunden'],
+  d: ['Tag', 'Tage'],
+  y: ['Jahr', 'Jahre'],
+} as const;
+
+/** Reading time in a fixed unit, with as many decimals as small values need. */
+export function formatInUnit(ms: number, unit: keyof typeof UNIT_MS): string {
+  const value = ms / UNIT_MS[unit];
+  const [one, many] = UNIT_LABEL[unit];
+  if (value === 0) return `0 ${many}`;
+  if (value < 0.01) return `< 0,01 ${many}`;
+  const digits = value >= 100 ? 0 : value >= 10 ? 1 : 2;
+  const rounded = Number(value.toFixed(digits));
+  const text = rounded.toLocaleString('de-DE', { minimumFractionDigits: 0, maximumFractionDigits: digits });
+  return `${text} ${rounded === 1 ? one : many}`;
+}
+
+/** Reading time of the given calendar day across all books. */
+export function msOnDay(days: readonly ReadingDay[], key: string): number {
+  return days.filter((d) => d.day === key).reduce((sum, d) => sum + d.ms, 0);
+}
+
+/** Consecutive days (ending today or yesterday) on which the daily goal was reached. */
+export function goalStreak(days: readonly ReadingDay[], goalMs: number, today = Date.now()): number {
+  if (goalMs <= 0) return 0;
+  const totals = new Map<string, number>();
+  for (const d of days) totals.set(d.day, (totals.get(d.day) ?? 0) + d.ms);
+  const reached = (key: string) => (totals.get(key) ?? 0) >= goalMs;
+  let key = dayKey(today);
+  if (!reached(key)) key = shiftDay(key, -1);
+  let streak = 0;
+  while (reached(key)) {
+    streak++;
+    key = shiftDay(key, -1);
+  }
+  return streak;
+}

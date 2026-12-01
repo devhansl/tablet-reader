@@ -8,6 +8,7 @@ import { BACKUP_EXTENSION, BackupError, readBackup, type ParsedBackup } from '..
 import { THEME_STORAGE_KEY, isThemeId } from '../theme/themes';
 import { useTheme } from '../theme/ThemeContext';
 import { SettingsCard } from './SettingsCard';
+import { markBackupDone } from '../backup/backupReminder';
 
 type Status =
   | { kind: 'idle' }
@@ -54,6 +55,7 @@ export function BackupSection() {
     try {
       const { blob, books } = await createBackup((done, total) => setStatus({ kind: 'working', label: 'Sicherung wird erstellt', done, total }));
       download(blob, backupFileName());
+      markBackupDone();
       setStatus({ kind: 'success', message: `Sicherung mit ${books} ${books === 1 ? 'Buch' : 'Büchern'} (${formatBytes(blob.size)}) erstellt.` });
     } catch (error) {
       setStatus({ kind: 'error', message: errorMessage(error) });

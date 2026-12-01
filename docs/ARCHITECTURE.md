@@ -83,3 +83,15 @@
 
 - **Seitenzoom, Ausschnitt-Verschieben, Einzelseiten-Anpassungen und „Sliden“ entfernt.** Übrig ist ein Schalter „Auto-Frame“ (`pageFit`): jede Seite wird auf ihren erkannten Inhalt gezoomt und zentriert. Früher gespeicherte Zoom-/Ausschnittwerte werden ignoriert, damit kein Buch dauerhaft gezoomt bleibt. Doppelseiten blättern immer; „Mehrseitig“ bietet zusätzlich 2 Seiten.
 - **Titelseite öffnen:** Titel- und einzelne letzte Seite sind „weich“ (blättern wie Papier statt als steifer Deckel). Beim Start eines Umblätterns (`changeState: flipping`) bewegt sich das Buch bereits zur Position der Ziel-Doppelseite – über die gesamte Blätterdauer; ein abgebrochenes Umblättern bewegt es zurück. Die Papierfläche darunter wächst erst, wenn die Seite gelandet ist, damit beim Blättern keine leere weiße Hälfte sichtbar wird.
+
+## Teilen, Vorlesen, Info-Anzeige, Tagesziel, Einschlafsicherung
+
+- **Teilen → Folio:** Das Manifest meldet ein `share_target` (POST `./teilen`, Feld `pdf`). `public/share-target.js` wird per Workbox `importScripts` in den Service Worker geladen, legt geteilte Dateien im Cache `folio-shared` ab und leitet auf `./?geteilt` um. Die Bibliothek holt sie mit `takeSharedFiles()` (einmalig, auch bei parallelen Aufrufen) und importiert sie wie gewählte Dateien. Funktioniert nur in der installierten App (Android zeigt Folio dann im Teilen-Menü).
+- **Vorlesen (`readAloud.ts`):** Web Speech API mit deutscher (bevorzugt lokaler, also offline nutzbarer) Stimme. Seitentext → Satzblöcke ≤ 240 Zeichen; liest Seite für Seite und blättert selbst um; manuelles Blättern setzt an der neuen Seite fort. Seiten ohne Text (Scans) → Hinweis.
+- **Seitenvorschau am Regler:** Beim Ziehen rendert `PageCanvas` die Zielseite klein über dem Regler, erst nach 90 ms Ruhe (nicht jede überstrichene Seite).
+- **Info-Anzeige (`infoOverlay.tsx`):** ersetzt die Seiten-Pille. Seitenzahl, Prozent, Lesezeit im Buch einzeln schaltbar (alle oder keine), Position oben/unten × links/Mitte/rechts, Deckkraft, Textgröße. Global in `localStorage` (`folio.info`). Sichtbar, solange die Leisten ausgeblendet sind.
+- **Lesezeit:** zählt, solange ein Buch offen und die App im Vordergrund ist (keine Inaktivitätsgrenze mehr). `useReadingTracker` liefert die Sitzungszeit für die Info-Anzeige.
+- **Statistik:** Zeiteinheit wählbar (Minuten/Stunden/Tage/Jahre), Tagesziel (5-Min.-Schritte, 0 = aus) mit Fortschritt, Serie und Ziellinie im Diagramm. `folio.stats` in `localStorage`.
+- **Einschlafsicherung (`useSleepGuard`):** Nur bei „Display immer an“: 10 Min. ohne Eingabe → „Noch da?“; ohne Berührung binnen 30 s wird „Display immer an“ ausgeschaltet, es gilt wieder das System-Timeout.
+- **Sicherungs-Erinnerung:** 30 Tage nach der letzten Sicherung (bzw. dem ältesten Buch) Hinweis in der Bibliothek mit Sprung zu „Einstellungen → Sicherung“; „Später“ = 7 Tage Ruhe.
+- **App-Icon:** neues `public/icon.svg` (aufgeschlagenes Buch mit Lesebändchen); maskierbare Variante ohne Rand, damit Android sie sauber zuschneidet. Der Startbildschirm entsteht aus Icon, Name und Hintergrundfarbe.

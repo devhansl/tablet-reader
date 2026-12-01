@@ -24,6 +24,13 @@ export default defineConfig({
         orientation: 'any',
         background_color: '#16171a',
         theme_color: '#16171a',
+        // PDFs can be sent to Folio from other apps via the Android share menu (public/share-target.js).
+        share_target: {
+          action: './teilen',
+          method: 'POST',
+          enctype: 'multipart/form-data',
+          params: { files: [{ name: 'pdf', accept: ['application/pdf', '.pdf'] }] },
+        },
       },
       workbox: {
         // App shell plus all pdf.js runtime assets (cmaps, fonts, wasm decoders, ICC profile),
@@ -33,6 +40,7 @@ export default defineConfig({
         // PDF.js worker is large; allow precaching it.
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         cleanupOutdatedCaches: true,
+        importScripts: ['share-target.js'],
       },
       devOptions: { enabled: false },
     }),

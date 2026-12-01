@@ -8,7 +8,17 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { BookCover } from '../library/components/BookCover';
 import { formatPercent } from '../library/format';
 import { DailyChart } from '../stats/DailyChart';
-import { bookStats, dailySeries, formatDuration, libraryStats } from '../stats/stats';
+import { bookStats, dailySeries, dayKey, formatInUnit, goalStreak, libraryStats, msOnDay } from '../stats/stats';
+import { SegmentedControl } from '../components/ui/SegmentedControl';
+import { DailyGoalCard } from '../stats/DailyGoalCard';
+import { useStatsPrefs, type TimeUnit } from '../stats/statsPrefs';
+
+const UNIT_OPTIONS = [
+  { value: 'min' as TimeUnit, label: 'Minuten' },
+  { value: 'h' as TimeUnit, label: 'Stunden' },
+  { value: 'd' as TimeUnit, label: 'Tage' },
+  { value: 'y' as TimeUnit, label: 'Jahre' },
+];
 
 const RECENT_COUNT = 6;
 
@@ -25,6 +35,8 @@ function StatTile({ label, value, detail }: { label: string; value: string; deta
 export function StatsPage() {
   const books = useLiveQuery(() => db.books.toArray(), []);
   const days = useLiveQuery(() => db.readingDays.toArray(), []);
+  const [prefs, setPrefs] = useStatsPrefs();
+  const time = (ms: number) => formatInUnit(ms, prefs.unit);
 
   const summary = useMemo(() => (books && days ? libraryStats(books, days) : null), [books, days]);
   const series = useMemo(() => (days ? dailySeries(days, 30) : []), [days]);
@@ -40,10 +52,25 @@ export function StatsPage() {
   if (!books || !days || !summary) return <PageHeader title="Statistik" subtitle="Lesezeit und Fortschritt" />;
 
   const hasData = days.length > 0 || recent.length > 0;
+  const goal = (
+    <div className="px-10 pb-8 lg:px-14">
+      <DailyGoalCard
+        goalMin={prefs.dailyGoalMin}
+        todayMs={msOnDay(days, dayKey(Date.now()))}
+        streak={goalStreak(days, prefs.dailyGoalMin * 60_000)}
+        onGoalChange={(dailyGoalMin) => setPrefs({ dailyGoalMin })}
+      />
+    </div>
+  );
 
   return (
     <>
-      <PageHeader title="Statistik" subtitle="Lesezeit und Fortschritt" />
+      <PageHeader
+        title="Statistik"
+        subtitle="Lesezeit und Fortschritt"
+        actions={<SegmentedControl label="Zeiteinheit" value={prefs.unit} options={UNIT_OPTIONS} onChange={(unit) => setPrefs({ unit })} />}
+      />
+      {goal}
       {!hasData ? (
         <EmptyState icon={BarChart3} title="Noch keine Lesedaten">
           Sobald du liest, erscheinen hier Lesezeit, Fortschritt und zuletzt gelesene Bücher.
@@ -51,14 +78,14 @@ export function StatsPage() {
       ) : (
         <div className="space-y-8 px-10 pb-16 lg:px-14">
           <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
-            <StatTile label="Lesezeit gesamt" value={formatDuration(summary.totalMs)} />
-            <StatTile label="Letzte 7 Tage" value={formatDuration(summary.last7DaysMs)} />
+            <StatTile label="Lesezeit gesamt" value={time(summary.totalMs)} />
+            <StatTile label="Letzte 7 Tage" value={time(summary.last7DaysMs)} />
             <StatTile label="Gelesene Seiten" value={summary.totalPages.toLocaleString('de-DE')} />
             <StatTile label="Lesefolge" value={summary.streak === 1 ? '1 Tag' : `${summary.streak} Tage`} detail="Tage in Folge mit ≥ 1 Min." />
             <StatTile label="Abgeschlossen" value={String(summary.finishedBooks)} detail={`${summary.startedBooks} angefangen`} />
           </div>
 
-          <DailyChart points={series} />
+          <DailyChart points={series} goalMin={prefs.dailyGoalMin} />
 
           {recent.length > 0 && (
             <section aria-labelledby="recent-heading">
@@ -86,12 +113,12 @@ export function StatsPage() {
                           </div>
                           <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
                             <dt className="text-muted">Lesezeit</dt>
-                            <dd className="tabular-nums">{formatDuration(book.readingTimeMs)}</dd>
+                            <dd className="tabular-nums">{time(book.readingTimeMs)}</dd>
                             <dt className="text-muted">Verbleibend</dt>
                             <dd className="tabular-nums">
                               {stats.remainingPages === 0
                                 ? 'Gelesen'
-                                : `${stats.remainingPages} Seiten${stats.remainingMs !== null ? ` · ca. ${formatDuration(stats.remainingMs)}` : ''}`}
+                                : `${stats.remainingPages} Seiten${stats.remainingMs !== null ? ` · ca. ${time(stats.remainingMs)}` : ''}`}
                             </dd>
                           </dl>
                         </div>

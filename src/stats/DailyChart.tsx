@@ -31,7 +31,7 @@ function barPath(x: number, y: number, w: number, h: number): string {
 }
 
 /** Single-series bar chart of daily reading minutes with hover tooltip and table view. */
-export function DailyChart({ points }: { points: readonly DailyPoint[] }) {
+export function DailyChart({ points, goalMin = 0 }: { points: readonly DailyPoint[]; goalMin?: number }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const { width } = useElementSize(wrapRef);
   const [hover, setHover] = useState<number | null>(null);
@@ -39,7 +39,7 @@ export function DailyChart({ points }: { points: readonly DailyPoint[] }) {
   const titleId = useId();
 
   const minutes = points.map((p) => p.ms / 60_000);
-  const max = niceMax(Math.max(0, ...minutes));
+  const max = niceMax(Math.max(0, goalMin, ...minutes));
   const plotW = Math.max(0, width - AXIS_W);
   const plotH = HEIGHT - AXIS_H - TOP;
   const slot = points.length > 0 ? plotW / points.length : 0;
@@ -100,6 +100,23 @@ export function DailyChart({ points }: { points: readonly DailyPoint[] }) {
                   </g>
                 );
               })}
+              {goalMin > 0 && (
+                <g data-testid="goal-line">
+                  <line
+                    x1={AXIS_W}
+                    x2={width}
+                    y1={TOP + plotH - (goalMin / max) * plotH}
+                    y2={TOP + plotH - (goalMin / max) * plotH}
+                    stroke="var(--c-text)"
+                    strokeOpacity={0.55}
+                    strokeWidth={1.5}
+                    strokeDasharray="5 4"
+                  />
+                  <text x={width - 4} y={TOP + plotH - (goalMin / max) * plotH - 6} textAnchor="end" fontSize={11} fill="var(--c-muted)">
+                    Ziel {goalMin} Min.
+                  </text>
+                </g>
+              )}
               {points.map((p, i) => {
                 const h = (minutes[i]! / max) * plotH;
                 const x = AXIS_W + i * slot + GAP / 2;
