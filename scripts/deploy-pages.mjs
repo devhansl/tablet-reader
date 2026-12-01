@@ -22,6 +22,8 @@ const source = git(['rev-parse', '--short', 'HEAD']);
 rmSync(join(dist, '.git'), { recursive: true, force: true });
 try {
   git(['init', '-q', '-b', 'gh-pages'], dist);
+  // Publish files byte-for-byte, regardless of the global line-ending setting.
+  git(['config', 'core.autocrlf', 'false'], dist);
   git(['add', '-A'], dist);
   git(['-c', `user.name=${name}`, '-c', `user.email=${email}`, 'commit', '-q', '-m', `Deploy ${source}`], dist);
   git(['push', '-f', remote, 'gh-pages'], dist);
