@@ -15,6 +15,17 @@ Ein Reader für PDF-Bücher, gemacht für Tablets – auf dem PC funktioniert er
 
 Die PDFs werden nur im Browser des Geräts gespeichert, nie hochgeladen. Neue Versionen meldet die App selbst („Eine neue Version ist verfügbar“).
 
+## Tipp: Vorlesen mit besserer Stimme
+
+Liesl liest mit der Sprachausgabe des Geräts vor – und die Wahl der Stimme macht einen sehr großen Unterschied. Auf Android lohnt es sich, die Google-Stimmen durchzuprobieren:
+
+1. **Einstellungen → Allgemeine Verwaltung → Text-in-Sprache** (je nach Gerät auch unter *Bedienungshilfen*) öffnen.
+2. Als bevorzugte Engine **Google Sprachausgabe** wählen.
+3. Über das Zahnrad → **Stimme installieren → Deutsch (Deutschland)** die verschiedenen Stimmen (Modelle) anhören und die natürlichste auswählen bzw. in hoher Qualität herunterladen.
+4. Liesl verwendet danach automatisch die gewählte Stimme; das Sprechtempo lässt sich in Liesl unter *Leseeinstellungen → Vorlesen* einstellen.
+
+Heruntergeladene Stimmen funktionieren auch offline.
+
 ## Lokal entwickeln
 
 ```bash
