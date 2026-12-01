@@ -26,6 +26,9 @@ interface BookViewProps {
   coverSingle: boolean;
   /** Page zoom (crops margins), applied inside each page. */
   pageZoom: number;
+  /** Position of the zoomed section (-1..1 per axis), the same for every page. */
+  pageOffsetX: number;
+  pageOffsetY: number;
   /** Duration of the page-turn animation in ms. */
   flipTime: number;
   onPageChange: (first: number, last: number) => void;
@@ -88,6 +91,8 @@ export function BookView({
   variant,
   coverSingle: coverSingleProp,
   pageZoom,
+  pageOffsetX,
+  pageOffsetY,
   flipTime,
   onPageChange,
   onToggleUi,
@@ -243,7 +248,7 @@ export function BookView({
           const target = contentEls[p - 1];
           return target
             ? createPortal(
-                <PageCanvas doc={doc} pageNumber={p} width={pageWidth} height={pageHeight} pagesOnScreen={rendered.length} contentZoom={pageZoom} flat />,
+                <PageCanvas doc={doc} pageNumber={p} width={pageWidth} height={pageHeight} pagesOnScreen={rendered.length} contentZoom={pageZoom} contentOffsetX={pageOffsetX} contentOffsetY={pageOffsetY} flat />,
                 target,
                 `page-${p}`,
               )

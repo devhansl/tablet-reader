@@ -16,6 +16,9 @@ interface PagedViewProps {
   mode: Extract<ReaderMode, 'single' | 'multi'>;
   /** Page zoom for the document (crops margins). */
   pageZoom: number;
+  /** Position of the zoomed section (-1..1 per axis), the same for every page. */
+  pageOffsetX: number;
+  pageOffsetY: number;
   pages: readonly number[];
   aspect: number;
   canPrev: boolean;
@@ -47,7 +50,7 @@ const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const mid = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
 /** Single and multi-page modes with pinch zoom, pan, swipe and tap zones. */
-export function PagedView({ ref, doc, mode, pages, aspect, pageZoom, canPrev, canNext, onPrev, onNext, onToggleUi, onZoomChange }: PagedViewProps) {
+export function PagedView({ ref, doc, mode, pages, aspect, pageZoom, pageOffsetX, pageOffsetY, canPrev, canNext, onPrev, onNext, onToggleUi, onZoomChange }: PagedViewProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const size = useElementSize(viewportRef);
@@ -319,7 +322,7 @@ export function PagedView({ ref, doc, mode, pages, aspect, pageZoom, canPrev, ca
                 height={fit.pageHeight}
                 resolution={renderZoom}
                 pagesOnScreen={pages.length}
-                contentZoom={pageZoom}
+                contentZoom={pageZoom} contentOffsetX={pageOffsetX} contentOffsetY={pageOffsetY}
               />
             ))}
           </div>

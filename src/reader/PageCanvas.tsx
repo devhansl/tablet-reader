@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from '../pdf/pdfjs';
-import { renderScaleFor } from './layout';
+import { contentShift, renderScaleFor } from './layout';
 
 interface PageCanvasProps {
   doc: PDFDocumentProxy;
@@ -20,6 +20,9 @@ interface PageCanvasProps {
    * cropping wide white margins. Only the visible part is rendered.
    */
   contentZoom?: number;
+  /** Position of the zoomed section, -1..1 per axis (0 = centre), same for every page. */
+  contentOffsetX?: number;
+  contentOffsetY?: number;
 }
 
 function isCancelled(error: unknown): boolean {
@@ -40,6 +43,8 @@ export const PageCanvas = memo(function PageCanvas({
   className = '',
   flat = false,
   contentZoom = 1,
+  contentOffsetX = 0,
+  contentOffsetY = 0,
 }: PageCanvasProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState<{ w: number; h: number } | null>(null);
@@ -53,9 +58,19 @@ export const PageCanvas = memo(function PageCanvas({
     let pending: HTMLCanvasElement | null = null;
     const zoom = Math.max(1, contentZoom);
 
-    // Instant feedback while zooming: scale the current image until the sharp one is ready.
+    // Instant feedback while zooming or moving: transform the current image so its content
+    // lands where the new rendering will put it, until the sharp image is ready.
     const current = host.querySelector('canvas');
-    if (current?.dataset.zoom) current.style.transform = `scale(${zoom / Number(current.dataset.zoom)})`;
+    if (current?.dataset.zoom) {
+      const w = host.offsetWidth;
+      const h = host.offsetHeight;
+      const zr = Number(current.dataset.zoom);
+      const scale = zoom / zr;
+      const tx = contentShift(w, zoom, contentOffsetX) - contentShift(w, zr, Number(current.dataset.ox)) * scale;
+      const ty = contentShift(h, zoom, contentOffsetY) - contentShift(h, zr, Number(current.dataset.oy)) * scale;
+      current.style.transformOrigin = '0 0';
+      current.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+    }
 
     (async () => {
       const page = await doc.getPage(pageNumber);
@@ -68,13 +83,13 @@ export const PageCanvas = memo(function PageCanvas({
 
       const dpr = Math.min(window.devicePixelRatio || 1, 3);
       const pixelScale = renderScaleFor(cssW, cssH, dpr * resolution, pagesOnScreen);
-      // Visible area in device pixels; the zoomed page is shifted so its centre stays centred.
+      // Visible area in device pixels; the zoomed page is shifted to the chosen section.
       const outW = Math.max(1, Math.floor(cssW * pixelScale));
       const outH = Math.max(1, Math.floor(cssH * pixelScale));
       const viewport = page.getViewport({
         scale: cssScale * zoom * pixelScale,
-        offsetX: -((cssW * zoom - cssW) / 2) * pixelScale,
-        offsetY: -((cssH * zoom - cssH) / 2) * pixelScale,
+        offsetX: contentShift(cssW, zoom, contentOffsetX) * pixelScale,
+        offsetY: contentShift(cssH, zoom, contentOffsetY) * pixelScale,
       });
 
       const canvas = document.createElement('canvas');
@@ -82,6 +97,8 @@ export const PageCanvas = memo(function PageCanvas({
       canvas.width = outW;
       canvas.height = outH;
       canvas.dataset.zoom = String(zoom);
+      canvas.dataset.ox = String(contentOffsetX);
+      canvas.dataset.oy = String(contentOffsetY);
       canvas.style.width = '100%';
       canvas.style.height = '100%';
       canvas.style.display = 'block';
@@ -110,7 +127,7 @@ export const PageCanvas = memo(function PageCanvas({
         pending.height = 0;
       }
     };
-  }, [doc, pageNumber, width, height, resolution, pagesOnScreen, contentZoom]);
+  }, [doc, pageNumber, width, height, resolution, pagesOnScreen, contentZoom, contentOffsetX, contentOffsetY]);
 
   // Release the last canvas on unmount.
   useEffect(() => {

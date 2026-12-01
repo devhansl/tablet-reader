@@ -8,11 +8,23 @@ export const DEFAULT_READER_SETTINGS: ReaderSettings = {
   flipSpeed: 'normal',
   autoHideUi: true,
   pageZoom: 1,
+  pageOffsetX: 0,
+  pageOffsetY: 0,
 };
 
 export const PAGE_ZOOM_MIN = 1;
 export const PAGE_ZOOM_MAX = 3;
 export const PAGE_ZOOM_STEP = 0.05;
+/** Arrow-button step for the page section (20 steps from edge to edge). */
+export const PAGE_OFFSET_STEP = 0.1;
+
+/**
+ * Left/top position (CSS px) of the zoomed page content inside a page box of size `size`.
+ * offset -1 shows the left/top edge, 0 the centre, 1 the right/bottom edge.
+ */
+export function contentShift(size: number, zoom: number, offset: number): number {
+  return -((size * zoom - size) / 2) * (1 + clamp(offset, -1, 1));
+}
 
 export const FLIP_DURATION: Record<FlipSpeed, number> = { fast: 450, normal: 750, slow: 1100 };
 

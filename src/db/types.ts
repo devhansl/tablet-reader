@@ -16,6 +16,12 @@ export interface ReaderSettings {
   autoHideUi: boolean;
   /** Page zoom for the whole document (1 = fit); crops wide margins in every mode. */
   pageZoom: number;
+  /**
+   * Position of the zoomed page section, the same for every page of the document:
+   * -1 = left/top edge, 0 = centre, 1 = right/bottom edge.
+   */
+  pageOffsetX: number;
+  pageOffsetY: number;
 }
 
 export interface Book {

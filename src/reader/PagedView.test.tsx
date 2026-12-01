@@ -25,7 +25,7 @@ beforeAll(() => {
 
 function setup() {
   const props = { onPrev: vi.fn(), onNext: vi.fn(), onToggleUi: vi.fn(), onZoomChange: vi.fn() };
-  render(<PagedView doc={doc} mode="single" pages={[3]} aspect={0.7} pageZoom={1} canPrev canNext {...props} />);
+  render(<PagedView doc={doc} mode="single" pages={[3]} aspect={0.7} pageZoom={1} pageOffsetX={0} pageOffsetY={0} canPrev canNext {...props} />);
   const view = screen.getByTestId('paged-view');
   const pointer = (type: 'pointerDown' | 'pointerMove' | 'pointerUp', id: number, x: number, y = 450) =>
     fireEvent[type](view, { pointerId: id, clientX: x, clientY: y, pointerType: 'touch', isPrimary: id === 1, button: 0 });

@@ -18,11 +18,15 @@ import {
   SlidersHorizontal,
   ZoomIn,
   ZoomOut,
+  Move,
+  Sun,
 } from 'lucide-react';
 import type { ReaderMode, ReaderSettings } from '../db/types';
 import { IconButton } from '../components/ui/Button';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { PAGE_ZOOM_MAX, PAGE_ZOOM_MIN, PAGE_ZOOM_STEP } from './layout';
+import { PageSectionControl } from './PageSectionControl';
+import type { WakeLockState } from './useWakeLock';
 
 const PAGE_ZOOM_BUTTON_STEP = 0.1;
 
@@ -48,10 +52,12 @@ interface TopBarProps {
   onOpenOverview: () => void;
   onOpenSettings: () => void;
   fullscreen: { supported: boolean; active: boolean; toggle: () => void };
+  /** "Always on": keep the display awake while reading. */
+  wakeLock: WakeLockState;
 }
 
 export function ReaderTopBar(props: TopBarProps) {
-  const { visible, title, author, settings, onSettingsChange, fullscreen } = props;
+  const { visible, title, author, settings, onSettingsChange, fullscreen, wakeLock } = props;
   return (
     <header
       className={`${barClass} top-0 border-b px-3 py-2.5 ${visible ? '' : 'pointer-events-none -translate-y-full opacity-0'}`}
@@ -82,6 +88,23 @@ export function ReaderTopBar(props: TopBarProps) {
       <SegmentedControl label="Ansichtsmodus" value={settings.mode} options={MODE_OPTIONS} onChange={(mode) => onSettingsChange({ mode })} iconOnly />
       <IconButton icon={GalleryThumbnails} label="Seitenübersicht" onClick={props.onOpenOverview} />
       <IconButton icon={SlidersHorizontal} label="Leseeinstellungen" onClick={props.onOpenSettings} />
+      {wakeLock.supported && (
+        <IconButton
+          icon={Sun}
+          label="Display immer an"
+          title={
+            wakeLock.enabled && wakeLock.failed
+              ? 'Display immer an – vom System abgelehnt (z. B. Energiesparmodus)'
+              : wakeLock.enabled
+                ? 'Display immer an: ein (tippen zum Ausschalten)'
+                : 'Display immer an: aus – es gilt das System-Timeout'
+          }
+          aria-pressed={wakeLock.enabled}
+          active={wakeLock.enabled && !wakeLock.failed}
+          className={wakeLock.enabled && wakeLock.failed ? 'text-amber-500' : ''}
+          onClick={wakeLock.toggle}
+        />
+      )}
       {fullscreen.supported && (
         <IconButton icon={fullscreen.active ? Minimize : Maximize} label={fullscreen.active ? 'Vollbild beenden' : 'Vollbild'} onClick={fullscreen.toggle} />
       )}
@@ -97,7 +120,12 @@ interface BottomBarProps {
   progress: number;
   /** Page zoom for the whole document (1 = fit), works in every mode. */
   pageZoom: number;
-  onPageZoomChange: (zoom: number) => void;
+  /** Section of the zoomed pages (-1..1 per axis), the same for every page. */
+  pageOffsetX: number;
+  pageOffsetY: number;
+  /** width / height of the pages (for the section mini page). */
+  aspect: number;
+  onPageViewChange: (patch: { pageZoom?: number; pageOffsetX?: number; pageOffsetY?: number }) => void;
   canPrev: boolean;
   canNext: boolean;
   onPrev: () => void;
@@ -106,7 +134,13 @@ interface BottomBarProps {
 }
 
 export function ReaderBottomBar(props: BottomBarProps) {
-  const { visible, firstPage, lastPage, pageCount, progress, pageZoom, onPageZoomChange, canPrev, canNext, onPrev, onNext, onGoTo } = props;
+  const { visible, firstPage, lastPage, pageCount, progress, pageZoom, canPrev, canNext, onPrev, onNext, onGoTo } = props;
+  const onPageZoomChange = (zoom: number) => props.onPageViewChange({ pageZoom: zoom });
+  const [sectionOpen, setSectionOpen] = useState(false);
+  const canMove = pageZoom > PAGE_ZOOM_MIN;
+  useEffect(() => {
+    if (!visible || !canMove) setSectionOpen(false);
+  }, [visible, canMove]);
   const zoomPercent = Math.round(pageZoom * 100);
   const [input, setInput] = useState(String(firstPage));
   const [slider, setSlider] = useState<number | null>(null);
@@ -177,7 +211,7 @@ export function ReaderBottomBar(props: BottomBarProps) {
         <span className="ml-2 w-12 text-right tabular-nums">{Math.round(progress * 100)} %</span>
       </form>
       <div className="mx-1 h-8 w-px shrink-0 bg-border" />
-      <div className="flex shrink-0 items-center" role="group" aria-label="Seitenzoom">
+      <div className="relative flex shrink-0 items-center" role="group" aria-label="Seitenzoom">
         <IconButton
           icon={ZoomOut}
           label="Seite verkleinern"
@@ -203,13 +237,34 @@ export function ReaderBottomBar(props: BottomBarProps) {
         />
         <button
           type="button"
-          onClick={() => onPageZoomChange(1)}
+          onClick={() => props.onPageViewChange({ pageZoom: 1, pageOffsetX: 0, pageOffsetY: 0 })}
           title="Seitenzoom zurücksetzen"
           aria-label={`Seitenzoom ${zoomPercent} %, zurücksetzen`}
           className="h-10 w-14 shrink-0 rounded-full text-sm tabular-nums hover:bg-surface-2"
         >
           {zoomPercent} %
         </button>
+        <span data-section-toggle className="contents">
+          <IconButton
+            icon={Move}
+            label="Ausschnitt verschieben"
+            title={canMove ? 'Ausschnitt verschieben' : 'Zum Verschieben erst vergrößern'}
+            active={sectionOpen}
+            aria-expanded={sectionOpen}
+            disabled={!canMove}
+            onClick={() => setSectionOpen((v) => !v)}
+          />
+        </span>
+        {sectionOpen && (
+          <PageSectionControl
+            zoom={pageZoom}
+            offsetX={props.pageOffsetX}
+            offsetY={props.pageOffsetY}
+            aspect={props.aspect}
+            onChange={props.onPageViewChange}
+            onClose={() => setSectionOpen(false)}
+          />
+        )}
       </div>
       <IconButton icon={ChevronRight} label="Nächste Seite" onClick={onNext} disabled={!canNext} size="lg" />
     </footer>

@@ -315,6 +315,44 @@ describe('ReaderPage', () => {
     expect((await db.books.get('r'))?.reader).toMatchObject({ mode: 'scroll', pageZoom: 1.1 });
   });
 
+  it('page section: only movable when zoomed, saved per book, reset with the zoom', async () => {
+    const user = userEvent.setup();
+    await openReader({ reader: { mode: 'single' } });
+    expect(screen.getByRole('button', { name: 'Ausschnitt verschieben' })).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: 'Seite vergrößern' }));
+    await user.click(screen.getByRole('button', { name: 'Ausschnitt verschieben' }));
+    const panel = screen.getByRole('dialog', { name: 'Ausschnitt' });
+    await user.click(within(panel).getByRole('button', { name: 'Ausschnitt nach links' }));
+    await user.click(within(panel).getByRole('button', { name: 'Ausschnitt nach links' }));
+    await user.click(within(panel).getByRole('button', { name: 'Ausschnitt nach unten' }));
+    await waitFor(async () => expect((await db.books.get('r'))?.reader).toMatchObject({ pageZoom: 1.1, pageOffsetX: -0.2, pageOffsetY: 0.1 }), {
+      timeout: 2000,
+    });
+
+    // Tapping elsewhere closes the panel; the section stays for the following pages.
+    await user.click(screen.getByRole('button', { name: 'Nächste Seite' }));
+    expect(screen.queryByRole('dialog', { name: 'Ausschnitt' })).not.toBeInTheDocument();
+    expect((await db.books.get('r'))?.reader).toMatchObject({ pageOffsetX: -0.2, pageOffsetY: 0.1 });
+
+    await user.click(screen.getByRole('button', { name: /^Seitenzoom 110 %/ }));
+    expect(screen.queryByRole('dialog', { name: 'Ausschnitt' })).not.toBeInTheDocument();
+    await waitFor(async () => expect((await db.books.get('r'))?.reader).toMatchObject({ pageZoom: 1, pageOffsetX: 0, pageOffsetY: 0 }), {
+      timeout: 2000,
+    });
+  });
+
+  it('shows the "always on" display button when the browser supports it', async () => {
+    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async () => Object.assign(new EventTarget(), { release: async () => {} }) } });
+    const user = userEvent.setup();
+    await openReader({ reader: { mode: 'single' } });
+    const button = screen.getByRole('button', { name: 'Display immer an' });
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    await user.click(button);
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+    delete (navigator as unknown as Record<string, unknown>).wakeLock;
+  });
+
   it('shows an error for missing books', async () => {
     const router = createMemoryRouter([{ path: '/lesen/:bookId', element: <ReaderPage /> }], { initialEntries: ['/lesen/x'] });
     render(<RouterProvider router={router} />);

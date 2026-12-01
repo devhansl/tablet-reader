@@ -10,6 +10,7 @@ import { useReadingTracker } from '../stats/useReadingTracker';
 import type { PDFDocumentProxy } from '../pdf/pdfjs';
 import { buildGroups, clamp, FLIP_DURATION, groupIndexOf, isFlipMode, isSelfPaging, PAGE_ZOOM_MAX, PAGE_ZOOM_MIN, progressFor, resolveSettings } from './layout';
 import { useFullscreen, usePdfDocument } from './hooks';
+import { useWakeLock } from './useWakeLock';
 import { PagedView } from './PagedView';
 import { ScrollView, type ScrollHandle } from './ScrollView';
 import { BookView, type BookHandle } from './BookView';
@@ -91,6 +92,7 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
   const [panel, setPanel] = useState<Panel>(null);
   const panelOpen = panel !== null;
   const fullscreen = useFullscreen();
+  const wakeLock = useWakeLock();
   const scrollRef = useRef<ScrollHandle>(null);
   const bookRef = useRef<BookHandle>(null);
 
@@ -163,11 +165,16 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
     [book.id],
   );
 
-  // Page zoom follows the slider instantly; persisting is debounced to keep IndexedDB quiet.
-  const setPageZoom = useCallback(
-    (value: number) => {
-      const pageZoom = Math.round(clamp(value, PAGE_ZOOM_MIN, PAGE_ZOOM_MAX) * 100) / 100;
-      setSettings((prev) => ({ ...prev, pageZoom }));
+  // Page zoom and section follow the controls instantly; persisting is debounced to keep IndexedDB quiet.
+  const setPageView = useCallback(
+    (patch: Partial<Pick<ReaderSettings, 'pageZoom' | 'pageOffsetX' | 'pageOffsetY'>>) => {
+      const round = (v: number) => Math.round(v * 100) / 100;
+      setSettings((prev) => ({
+        ...prev,
+        ...(patch.pageZoom !== undefined && { pageZoom: round(clamp(patch.pageZoom, PAGE_ZOOM_MIN, PAGE_ZOOM_MAX)) }),
+        ...(patch.pageOffsetX !== undefined && { pageOffsetX: round(clamp(patch.pageOffsetX, -1, 1)) }),
+        ...(patch.pageOffsetY !== undefined && { pageOffsetY: round(clamp(patch.pageOffsetY, -1, 1)) }),
+      }));
       cancelZoomSave();
       zoomSaveTimer.current = window.setTimeout(() => {
         zoomSaveTimer.current = undefined;
@@ -282,6 +289,8 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
           aspect={aspect}
           initialPage={page}
           pageZoom={settings.pageZoom}
+          pageOffsetX={settings.pageOffsetX}
+          pageOffsetY={settings.pageOffsetY}
           onPageChange={onViewPage}
           onToggleUi={toggleUi}
           onZoomChange={noop}
@@ -293,6 +302,8 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
           variant={mode === 'book' ? 'book' : 'plain'}
           coverSingle={settings.coverSingle}
           pageZoom={settings.pageZoom}
+          pageOffsetX={settings.pageOffsetX}
+          pageOffsetY={settings.pageOffsetY}
           doc={doc}
           pageCount={pageCount}
           aspect={aspect}
@@ -314,6 +325,8 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
           onToggleUi={toggleUi}
           onZoomChange={noop}
           pageZoom={settings.pageZoom}
+          pageOffsetX={settings.pageOffsetX}
+          pageOffsetY={settings.pageOffsetY}
         />
       )}
 
@@ -329,6 +342,7 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
         onOpenOverview={() => setPanel('overview')}
         onOpenSettings={() => setPanel('settings')}
         fullscreen={fullscreen}
+        wakeLock={wakeLock}
       />
       <ReaderBottomBar
         visible={uiVisible}
@@ -337,7 +351,10 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
         pageCount={pageCount}
         progress={progress}
         pageZoom={settings.pageZoom}
-        onPageZoomChange={setPageZoom}
+          pageOffsetX={settings.pageOffsetX}
+          pageOffsetY={settings.pageOffsetY}
+        aspect={aspect}
+        onPageViewChange={setPageView}
         canPrev={canPrev}
         canNext={canNext}
         onPrev={prev}
