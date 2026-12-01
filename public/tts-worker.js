@@ -8,7 +8,7 @@
  *               { type: 'init', runtime: { ortJs, ortMjs, ortWasm, piperJs, piperWasm, piperData } }
  *               { type: 'prepare', voice: { id, config, model } }   (load a voice ahead of time)
  *               { type: 'speak', id, voice: { id, config, model }, text, lengthScale }
- * Messages out: { type: 'ready', threads } | { type: 'audio', id, pcm, sampleRate } | { type: 'error', id?, message }
+ * Messages out: { type: 'step', step } (progress of init) | { type: 'ready', threads } | { type: 'audio', id, pcm, sampleRate } | { type: 'error', id?, message }
  */
 'use strict';
 
@@ -30,15 +30,21 @@ async function blobUrl(url, type) {
   return URL.createObjectURL(new Blob([blob], { type }));
 }
 
-async function init(runtime) {
+const step = (name) => self.postMessage({ type: 'step', step: name });
+
+async function init(runtime, threads) {
+  step('Laufzeit');
   importScripts(await blobUrl(runtime.ortJs, 'text/javascript'));
   onnx = self.ort;
-  // Several cores when the page is cross-origin isolated (installed app / service worker).
-  onnx.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
+  // Several cores when the page is cross-origin isolated (installed app / service worker),
+  // unless the app asks for one (fallback when the multi-core start fails on a device).
+  const auto = self.crossOriginIsolated ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
+  onnx.env.wasm.numThreads = threads === 1 ? 1 : auto;
   onnx.env.wasm.wasmPaths = {
     mjs: await blobUrl(runtime.ortMjs, 'text/javascript'),
     wasm: await blobUrl(runtime.ortWasm, 'application/wasm'),
   };
+  step('Aussprache');
   importScripts(await blobUrl(runtime.piperJs, 'text/javascript'));
   phonemizer = {
     factory: self.createPiperPhonemize,
@@ -119,6 +125,10 @@ async function speak(next, text, lengthScale) {
   return pcm;
 }
 
+// Failures outside a job (e.g. a thread that cannot start) are reported instead of hanging silently.
+self.addEventListener('error', (e) => self.postMessage({ type: 'error', message: String(e.message || e) }));
+self.addEventListener('unhandledrejection', (e) => self.postMessage({ type: 'error', message: String((e.reason && e.reason.message) || e.reason) }));
+
 /** Jobs the app no longer needs (reading stopped): skipped when their turn comes. */
 const cancelled = new Set();
 
@@ -132,7 +142,15 @@ self.onmessage = (event) => {
   queue = queue.then(async () => {
     try {
       if (msg.type === 'init') {
-        self.postMessage({ type: 'ready', threads: await init(msg.runtime) });
+        const threads = await init(msg.runtime, msg.threads);
+        // Load the voice and speak a test word: proves that the engine really runs on this device.
+        if (msg.voice) {
+          step('Stimme');
+          await useVoice(msg.voice);
+          step('Probelauf');
+          await speak(msg.voice, 'Hallo.', 1);
+        }
+        self.postMessage({ type: 'ready', threads });
       } else if (msg.type === 'prepare') {
         await useVoice(msg.voice);
       } else if (msg.type === 'speak') {

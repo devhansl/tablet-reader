@@ -93,19 +93,71 @@ interface Audio {
 }
 
 let worker: Worker | null = null;
-let ready: Promise<number> | null = null;
+let engine: { voice: string; ready: Promise<number> } | null = null;
 let nextId = 1;
 const pending = new Map<number, { resolve: (a: Audio) => void; reject: (e: Error) => void }>();
+/** After a failed multi-core start on this device, stay with one core for the session. */
+let singleCore = false;
 
-/** The synthesis worker, started once per session. Resolves with the number of cores used. */
-function startWorker(): Promise<number> {
-  if (ready) return ready;
-  ready = new Promise<number>((resolve, reject) => {
-    worker = new Worker(`${import.meta.env.BASE_URL}tts-worker.js`);
-    worker.onmessage = (e: MessageEvent) => {
-      const msg = e.data as { type: string; id?: number; pcm?: Float32Array; sampleRate?: number; message?: string; threads?: number };
-      if (msg.type === 'ready') resolve(msg.threads ?? 1);
-      else if (msg.type === 'audio' && msg.id) {
+/** How the speech engine is doing – shown in the settings and in error messages. */
+export interface EngineInfo {
+  state: 'idle' | 'starting' | 'ready' | 'failed';
+  step?: string;
+  threads?: number;
+  error?: string;
+}
+let info: EngineInfo = { state: 'idle' };
+const listeners = new Set<(i: EngineInfo) => void>();
+const setInfo = (next: EngineInfo) => {
+  info = next;
+  for (const l of listeners) l(info);
+};
+export const engineInfo = () => info;
+export function onEngineInfo(listener: (i: EngineInfo) => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** Starting includes loading a ~110 MB voice and a test word – generous on slow devices.
+ *  The multi-core attempt gives up sooner, so a device where it hangs falls back quickly. */
+const MULTI_CORE_TIMEOUT_MS = 45_000;
+const SINGLE_CORE_TIMEOUT_MS = 90_000;
+/** One sentence never takes this long; otherwise the engine is stuck. */
+const SPEAK_TIMEOUT_MS = 60_000;
+
+function shutDown() {
+  worker?.terminate();
+  worker = null;
+  engine = null;
+  for (const [, p] of pending) p.reject(new Error('Sprach-Engine beendet'));
+  pending.clear();
+}
+
+/** Starts the worker with a voice; resolves with the number of cores once a test word was spoken. */
+function boot(voiceId: string, threads: 'auto' | 1): Promise<number> {
+  shutDown();
+  setInfo({ state: 'starting', step: 'Start', threads: threads === 1 ? 1 : undefined });
+  return new Promise<number>((resolve, reject) => {
+    const w = new Worker(`${import.meta.env.BASE_URL}tts-worker.js`);
+    worker = w;
+    const timeout = threads === 1 ? SINGLE_CORE_TIMEOUT_MS : MULTI_CORE_TIMEOUT_MS;
+    const timer = window.setTimeout(() => fail(new Error(`Zeitüberschreitung beim Schritt „${info.step ?? 'Start'}“`)), timeout);
+    let started = false;
+    function fail(error: Error) {
+      window.clearTimeout(timer);
+      if (worker === w) shutDown();
+      reject(error);
+    }
+    w.onerror = (e) => fail(new Error(e.message || 'Worker-Fehler'));
+    w.onmessage = (e: MessageEvent) => {
+      const msg = e.data as { type: string; id?: number; pcm?: Float32Array; sampleRate?: number; message?: string; threads?: number; step?: string };
+      if (msg.type === 'step') setInfo({ ...info, step: msg.step });
+      else if (msg.type === 'ready') {
+        started = true;
+        window.clearTimeout(timer);
+        setInfo({ state: 'ready', threads: msg.threads ?? 1 });
+        resolve(msg.threads ?? 1);
+      } else if (msg.type === 'audio' && msg.id) {
         pending.get(msg.id)?.resolve({ pcm: msg.pcm!, sampleRate: msg.sampleRate! });
         pending.delete(msg.id);
       } else if (msg.type === 'error') {
@@ -113,26 +165,62 @@ function startWorker(): Promise<number> {
         if (msg.id && pending.has(msg.id)) {
           pending.get(msg.id)!.reject(error);
           pending.delete(msg.id);
-        } else reject(error);
+        } else if (!started) fail(error);
+        else {
+          // The engine broke while running: start afresh next time.
+          setInfo({ state: 'failed', error: msg.message });
+          shutDown();
+        }
       }
     };
-    worker.postMessage({ type: 'init', runtime: runtimeUrls() });
+    const { model, config } = voiceUrls(voiceId);
+    w.postMessage({ type: 'init', runtime: runtimeUrls(), threads, voice: { id: voiceId, model, config } });
   });
-  ready.catch(() => {
-    worker?.terminate();
-    worker = null;
-    ready = null;
+}
+
+/**
+ * The speech engine with the given voice loaded and tested. If the multi-core start fails or
+ * hangs on this device, it is retried once with a single core.
+ */
+export function startEngine(voiceId: string): Promise<number> {
+  if (engine?.voice === voiceId) return engine.ready;
+  const ready = (async () => {
+    if (!singleCore) {
+      try {
+        return await boot(voiceId, 'auto');
+      } catch (error) {
+        console.warn('Mehrkern-Start fehlgeschlagen, versuche einen Kern', error);
+        singleCore = true;
+      }
+    }
+    return boot(voiceId, 1);
+  })();
+  engine = { voice: voiceId, ready };
+  ready.catch((error: Error) => {
+    if (engine?.ready === ready) engine = null;
+    setInfo({ state: 'failed', error: error.message });
   });
   return ready;
 }
 
 function synthesize(voiceId: string, text: string, lengthScale: number, jobs?: Set<number>): Promise<Audio> {
-  return startWorker().then(
+  return startEngine(voiceId).then(
     () =>
       new Promise<Audio>((resolve, reject) => {
         const id = nextId++;
         jobs?.add(id);
-        const done = () => jobs?.delete(id);
+        const timer = window.setTimeout(() => {
+          if (!pending.has(id)) return;
+          pending.delete(id);
+          jobs?.delete(id);
+          setInfo({ state: 'failed', error: 'Ein Satz brauchte zu lange' });
+          shutDown();
+          reject(new Error('Zeitüberschreitung beim Sprechen'));
+        }, SPEAK_TIMEOUT_MS);
+        const done = () => {
+          window.clearTimeout(timer);
+          jobs?.delete(id);
+        };
         pending.set(id, {
           resolve: (a) => {
             done();
@@ -149,15 +237,19 @@ function synthesize(voiceId: string, text: string, lengthScale: number, jobs?: S
   );
 }
 
-/** Loads the speech engine (and a voice) in the background, so the first sentence starts sooner. */
-export function warmUpNaturalVoice(voiceId?: string): Promise<number> {
-  return startWorker().then((threads) => {
-    if (voiceId) {
-      const { model, config } = voiceUrls(voiceId);
-      worker?.postMessage({ type: 'prepare', voice: { id: voiceId, model, config } });
-    }
-    return threads;
-  });
+/** Loads the speech engine with a voice in the background, so the first sentence starts sooner. */
+export function warmUpNaturalVoice(voiceId: string): Promise<number> {
+  return startEngine(voiceId);
+}
+
+// One audio output for the session. Android only allows sound that was unlocked during a tap,
+// so it is created/resumed right in the tap that starts or resumes reading.
+let output: AudioContext | null = null;
+export function unlockAudio(): AudioContext | null {
+  if (typeof AudioContext === 'undefined') return null;
+  output ??= new AudioContext();
+  if (output.state === 'suspended') void output.resume();
+  return output;
 }
 
 /** Prepared chunks kept for seeking back and forth. */
@@ -166,7 +258,6 @@ const KEEP_AUDIO = 8;
 /** A Piper voice (offline). `rate` 1 = normal speed. */
 export function naturalSpeaker(voiceId: string, rate = 1): Speaker {
   const lengthScale = 1 / rate;
-  let context: AudioContext | null = null;
   let source: AudioBufferSourceNode | null = null;
   let startedAt = 0;
   let startOffset = 0;
@@ -218,16 +309,18 @@ export function naturalSpeaker(voiceId: string, rate = 1): Speaker {
         return 'failed';
       }
       if (a.pcm.length === 0) return 'ended';
-      context ??= new AudioContext();
-      if (context.state === 'suspended') await context.resume();
+      const context = unlockAudio();
+      if (!context) return 'failed';
+      // resume() may wait for a tap on Android: never let that block reading forever.
+      if (context.state === 'suspended') await Promise.race([context.resume(), new Promise((r) => setTimeout(r, 1500))]);
       const buffer = context.createBuffer(1, a.pcm.length, a.sampleRate);
       buffer.copyToChannel(a.pcm as Float32Array<ArrayBuffer>, 0);
       const from = Math.max(0, Math.min(offset, buffer.duration - 0.05));
       stopSource();
       return new Promise<PlayResult>((resolve) => {
-        const node = context!.createBufferSource();
+        const node = context.createBufferSource();
         node.buffer = buffer;
-        node.connect(context!.destination);
+        node.connect(context.destination);
         finish = resolve;
         node.onended = () => {
           if (source !== node) return; // stopped or replaced: stop() has resolved already
@@ -237,11 +330,11 @@ export function naturalSpeaker(voiceId: string, rate = 1): Speaker {
         };
         source = node;
         startOffset = from;
-        startedAt = context!.currentTime;
+        startedAt = context.currentTime;
         node.start(0, from);
       });
     },
-    position: () => (context && source ? startOffset + (context.currentTime - startedAt) : startOffset),
+    position: () => (output && source ? startOffset + (output.currentTime - startedAt) : startOffset),
     stop() {
       const done = finish;
       finish = null;

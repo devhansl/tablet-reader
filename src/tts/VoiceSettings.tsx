@@ -5,6 +5,7 @@ import { formatBytes } from '../library/format';
 import { VOICES, type VoiceEntry } from './catalog';
 import { cleanUpVoices, downloadSize, installedVoices, installVoice, removeVoice, voiceUrls } from './voiceFiles';
 import type { VoicePrefs } from './voicePrefs';
+import { describeEngine, useEngineInfo } from './useEngineInfo';
 
 type Download = { id: string; loaded: number; total: number } | null;
 
@@ -115,6 +116,7 @@ export function VoiceSettings({ voice, onChange }: { voice: VoicePrefs; onChange
   const [error, setError] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
   const sample = useSample();
+  const engine = describeEngine(useEngineInfo());
 
   const refresh = async () => {
     const ids = await installedVoices();
@@ -188,6 +190,11 @@ export function VoiceSettings({ voice, onChange }: { voice: VoicePrefs; onChange
         </li>
       </ul>
       {error && <p className="px-6 pt-3 text-sm text-red-500">{error}</p>}
+      {engine && (
+        <p className="px-6 pt-3 text-xs text-muted" data-testid="engine-info">
+          {engine}
+        </p>
+      )}
 
       <div className="px-6 pt-5">
         <input
