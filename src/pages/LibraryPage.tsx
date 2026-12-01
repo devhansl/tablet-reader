@@ -38,7 +38,7 @@ export function LibraryPage() {
   const importer = useImport();
   const runImport = importer.run;
 
-  // PDFs shared to readmehard from another app (Android "Teilen") are imported right away.
+  // PDFs shared to Liesl from another app (Android "Teilen") are imported right away.
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const shared = params.has('geteilt');

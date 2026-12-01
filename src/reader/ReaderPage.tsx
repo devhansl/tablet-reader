@@ -15,6 +15,9 @@ import { useSleepGuard } from './useSleepGuard';
 import { InfoOverlay, useInfoPrefs } from './infoOverlay';
 import { SleepGuardPrompt } from './SleepGuardPrompt';
 import { useReadAloud } from './readAloud';
+import { naturalSpeaker, systemSpeaker, systemVoiceSupported, warmUpNaturalVoice } from '../tts/speakers';
+import { voiceInstalled } from '../tts/voiceFiles';
+import { useVoicePrefs } from '../tts/voicePrefs';
 import { PageCanvas } from './PageCanvas';
 import { attachDetectionStore } from './contentBox';
 import { PagedView } from './PagedView';
@@ -316,7 +319,19 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
   }, [firstVisible, lastVisible]);
 
   const sessionMs = useReadingTracker(book.id, activePages);
-  const readAloud = useReadAloud({ doc, pageCount, firstVisible, lastVisible, goTo, onMessage: setNotice });
+  const [voice, setVoice] = useVoicePrefs();
+  const getSpeaker = useCallback(async () => {
+    if (voice.engine === 'natural') {
+      if (await voiceInstalled()) {
+        await warmUpNaturalVoice();
+        return naturalSpeaker(voice.rate);
+      }
+      if (!systemVoiceSupported()) throw new Error('no voice');
+      setNotice('Die natürliche Stimme ist noch nicht geladen (Leseeinstellungen → Vorlesen). Bis dahin liest die Systemstimme.');
+    }
+    return systemSpeaker(voice.rate);
+  }, [voice.engine, voice.rate]);
+  const readAloud = useReadAloud({ doc, pageCount, firstVisible, lastVisible, goTo, onMessage: setNotice, getSpeaker });
   const toggleReadAloud = () => {
     if (!readAloud.speaking) setNotice(`Vorlesen ab Seite ${firstVisible} – Blättern springt mit, erneut tippen beendet.`);
     readAloud.toggle();
@@ -411,7 +426,7 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
         onOpenSearch={() => setPanel('search')}
         fullscreen={fullscreen}
         wakeLock={{ ...wakeLock, toggle: toggleWakeLock }}
-        readAloud={readAloud.supported ? { speaking: readAloud.speaking, toggle: toggleReadAloud } : undefined}
+        readAloud={{ speaking: readAloud.speaking, toggle: toggleReadAloud }}
       />
       <ReaderBottomBar
         visible={uiVisible}
@@ -501,6 +516,12 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
           settings={settings}
           info={info}
           onInfoChange={setInfo}
+          voice={voice}
+          onVoiceChange={(patch) => {
+            setVoice(patch);
+            // A running reading continues with the new voice from the current page.
+            if (readAloud.speaking) readAloud.stop();
+          }}
           // Slider values arrive continuously: shown at once, stored with a short delay.
           onChange={(patch) => ('sepiaStrength' in patch || 'nightBrightness' in patch ? setSliderSettings(patch) : updateSettings(patch))}
           onClose={closePanel}

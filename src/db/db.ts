@@ -14,7 +14,7 @@ export class ReaderDatabase extends Dexie {
   readingDays!: Table<ReadingDay, [string, string]>;
   pageBoxes!: Table<PageBox, [string, number]>;
 
-  constructor(name = 'folio') {
+  constructor(name = 'liesl') {
     super(name);
     this.version(1).stores({
       books: 'id, title, author, addedAt, lastOpenedAt, progress, &hash',

@@ -22,9 +22,9 @@ function backupFile() {
     collections: [],
     bookmarks: [{ id: 'bm', bookId: 'x', page: 2, title: 'Seite 2', note: '', createdAt: 1, updatedAt: 1 }],
     readingDays: [],
-    settings: { 'folio.theme': 'oled' },
+    settings: { 'liesl.theme': 'oled' },
   });
-  return new File([blob], 'folio-sicherung.folio');
+  return new File([blob], 'liesl-sicherung.liesl');
 }
 
 describe('SettingsPage – backup', () => {
@@ -48,8 +48,8 @@ describe('SettingsPage – backup', () => {
 
   it('reports invalid files', async () => {
     renderSettings();
-    fireEvent.change(screen.getByTestId('backup-input'), { target: { files: [new File(['kein backup, nur text'], 'x.folio')] } });
-    expect(await screen.findByText('Die Datei ist keine readmehard-Sicherung.')).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('backup-input'), { target: { files: [new File(['kein backup, nur text'], 'x.liesl')] } });
+    expect(await screen.findByText('Die Datei ist keine Liesl-Sicherung.')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 

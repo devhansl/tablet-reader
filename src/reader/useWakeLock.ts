@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-const STORAGE_KEY = 'folio.wakeLock';
+const STORAGE_KEY = 'liesl.wakeLock';
 
 function readPreference(): boolean {
   try {

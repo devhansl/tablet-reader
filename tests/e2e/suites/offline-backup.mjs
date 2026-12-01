@@ -48,7 +48,7 @@ export default async function offlineBackup(ctx) {
   let file;
   for (let i = 0; i < 40 && !file; i++) {
     await wait(250);
-    file = readdirSync(downloads).find((f) => f.endsWith('.rmh'));
+    file = readdirSync(downloads).find((f) => f.endsWith('.liesl'));
   }
   check('backup created offline', !!file, file ?? 'no file');
   await page.setOfflineMode(false);

@@ -61,7 +61,7 @@ describe('LibraryPage', () => {
 
     await user.click(screen.getByRole('radio', { name: 'Listenansicht' }));
     expect(screen.getByText('40 % · S. 40 von 100')).toBeInTheDocument();
-    expect(JSON.parse(localStorage.getItem('folio.library')!)).toMatchObject({ view: 'list', sort: 'title', direction: 'asc' });
+    expect(JSON.parse(localStorage.getItem('liesl.library')!)).toMatchObject({ view: 'list', sort: 'title', direction: 'asc' });
   });
 
   it('marks favorites, assigns collections and filters by shelf', async () => {

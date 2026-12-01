@@ -1,18 +1,16 @@
 <!doctype html>
-<html lang="de" data-theme="hard">
+<html lang="de" data-theme="liesl">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#151515" />
-    <meta name="description" content="readmehard – so good you’ll finish twice. Lokaler, offlinefähiger PDF-Reader für Tablets." />
-    <title>readmehard</title>
+    <meta name="description" content="Liesl – so good you’ll finish twice. Lokaler, offlinefähiger PDF-Reader für Tablets." />
+    <title>Liesl</title>
     <script>
       // Apply stored theme before first paint to avoid a flash.
       (function () {
         try {
-          // Same one-time switch to the standard theme as ThemeProvider.
-          if (localStorage.getItem('folio.brand') !== '1') return;
-          var t = localStorage.getItem('folio.theme');
+          var t = localStorage.getItem('liesl.theme');
           if (t) document.documentElement.setAttribute('data-theme', t);
         } catch (e) {}
       })();

@@ -402,7 +402,7 @@ describe('ReaderPage', () => {
   });
 
   it('info display: items, position, opacity and size selectable, all or none', async () => {
-    localStorage.removeItem('folio.info');
+    localStorage.removeItem('liesl.info');
     const user = userEvent.setup();
     await openReader({ reader: { mode: 'single' }, progress: 0.25, readingTimeMs: 95 * 60_000 });
     await user.keyboard('{ArrowRight}'); // hides the toolbars
@@ -430,7 +430,7 @@ describe('ReaderPage', () => {
     expect(shown.style.opacity).toBe('0.4');
     expect(shown.style.fontSize).toBe('1.125rem');
     // Same for all books, remembered.
-    expect(JSON.parse(localStorage.getItem('folio.info')!)).toMatchObject({ vertical: 'top', horizontal: 'right', items: { pages: true, percent: true, bookTime: true } });
+    expect(JSON.parse(localStorage.getItem('liesl.info')!)).toMatchObject({ vertical: 'top', horizontal: 'right', items: { pages: true, percent: true, bookTime: true } });
 
     // None at all.
     await user.keyboard('{ArrowLeft}');
@@ -441,7 +441,7 @@ describe('ReaderPage', () => {
     await user.keyboard('{ArrowRight}');
     expect(document.querySelector('header')).toHaveAttribute('aria-hidden', 'true');
     expect(overlay()).toBeNull();
-    localStorage.removeItem('folio.info');
+    localStorage.removeItem('liesl.info');
   });
 
   it('page slider shows a picture of the target page while dragging', async () => {

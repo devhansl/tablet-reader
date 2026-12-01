@@ -9,7 +9,7 @@ export interface StatsPrefs {
   dailyGoalMin: number;
 }
 
-const KEY = 'folio.stats';
+const KEY = 'liesl.stats';
 export const DEFAULT_STATS_PREFS: StatsPrefs = { unit: 'h', dailyGoalMin: 20 };
 export const GOAL_STEP_MIN = 5;
 export const GOAL_MAX_MIN = 240;

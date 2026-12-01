@@ -39,16 +39,16 @@ describe('useWakeLock ("Always on")', () => {
     act(() => result.current.toggle());
     await waitFor(() => expect(result.current.active).toBe(true));
     expect(request).toHaveBeenCalledWith('screen');
-    expect(localStorage.getItem('folio.wakeLock')).toBe('on');
+    expect(localStorage.getItem('liesl.wakeLock')).toBe('on');
 
     act(() => result.current.toggle());
     await waitFor(() => expect(result.current.active).toBe(false));
     expect(sentinels[0]!.release).toHaveBeenCalled();
-    expect(localStorage.getItem('folio.wakeLock')).toBe('off');
+    expect(localStorage.getItem('liesl.wakeLock')).toBe('off');
   });
 
   it('requests the lock again after the app was in the background', async () => {
-    localStorage.setItem('folio.wakeLock', 'on');
+    localStorage.setItem('liesl.wakeLock', 'on');
     const { result } = renderHook(() => useWakeLock());
     await waitFor(() => expect(result.current.active).toBe(true));
 
@@ -63,7 +63,7 @@ describe('useWakeLock ("Always on")', () => {
 
   it('reports a refused lock (e.g. battery saver)', async () => {
     request.mockRejectedValueOnce(new Error('NotAllowedError'));
-    localStorage.setItem('folio.wakeLock', 'on');
+    localStorage.setItem('liesl.wakeLock', 'on');
     const { result } = renderHook(() => useWakeLock());
     await waitFor(() => expect(result.current.failed).toBe(true));
     expect(result.current.active).toBe(false);

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen, within, cleanup } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router-dom';
 import { ThemeProvider } from '../theme/ThemeProvider';
-import { BRAND_MIGRATION_KEY, THEME_STORAGE_KEY } from '../theme/themes';
+import { THEME_STORAGE_KEY } from '../theme/themes';
 import { routes } from './routes';
 
 function renderApp(path = '/') {
@@ -57,27 +57,15 @@ describe('Theme', () => {
   });
 
   it('restores the stored theme on start', () => {
-    localStorage.setItem(BRAND_MIGRATION_KEY, '1');
     localStorage.setItem(THEME_STORAGE_KEY, 'oled');
     renderApp('/einstellungen');
     expect(document.documentElement.dataset.theme).toBe('oled');
     expect(screen.getByRole('radio', { name: /OLED Black/ })).toHaveAttribute('aria-checked', 'true');
   });
 
-  it('switches existing installs to the readmehard theme once, then keeps the choice', () => {
-    localStorage.removeItem(BRAND_MIGRATION_KEY);
-    localStorage.setItem(THEME_STORAGE_KEY, 'dark');
-    renderApp();
-    expect(document.documentElement.dataset.theme).toBe('hard');
-    cleanup();
-    localStorage.setItem(THEME_STORAGE_KEY, 'paper');
-    renderApp();
-    expect(document.documentElement.dataset.theme).toBe('paper');
-  });
-
   it('ignores invalid stored values', () => {
     localStorage.setItem(THEME_STORAGE_KEY, 'neon');
     renderApp();
-    expect(document.documentElement.dataset.theme).toBe('hard');
+    expect(document.documentElement.dataset.theme).toBe('liesl');
   });
 });

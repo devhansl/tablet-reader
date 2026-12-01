@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react';
 import { PageHeader } from '../components/layout/PageHeader';
-import { Wordmark } from '../brand/Logo';
+import { Logo } from '../brand/Logo';
 import { BRAND } from '../brand/wordmark';
 import { THEMES } from '../theme/themes';
 import { useTheme } from '../theme/ThemeContext';
@@ -69,7 +69,7 @@ export function SettingsPage() {
         <OfflineSection />
       </div>
       <section aria-label="Über" className="flex flex-col items-start gap-3 border-t border-border px-10 py-12 lg:px-14">
-        <Wordmark className="h-9 text-text" />
+        <Logo className="h-12 text-text" />
         <p className="font-serif text-lg text-muted italic">{BRAND.slogan}</p>
         <p className="text-sm text-muted">Lokal und offline – deine Bücher und Lesedaten bleiben auf diesem Gerät.</p>
       </section>

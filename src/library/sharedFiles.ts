@@ -1,10 +1,10 @@
 /** Must match public/share-target.js. */
-export const SHARE_CACHE = 'folio-shared';
+export const SHARE_CACHE = 'liesl-shared';
 
 let pending: Promise<File[]> | null = null;
 
 /**
- * PDFs shared to readmehard from other apps, parked by the service worker. Each file
+ * PDFs shared to Liesl from other apps, parked by the service worker. Each file
  * is handed out once (concurrent callers share the same result).
  */
 export function takeSharedFiles(): Promise<File[]> {

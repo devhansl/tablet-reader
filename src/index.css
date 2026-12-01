@@ -2,7 +2,7 @@
 
 /* Design tokens: every theme defines the same set of CSS variables. */
 :root,
-[data-theme='hard'] {
+[data-theme='liesl'] {
   --c-bg: #151515;
   --c-surface: #1c1c1c;
   --c-surface-2: #242424;

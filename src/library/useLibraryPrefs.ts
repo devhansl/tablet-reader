@@ -11,7 +11,7 @@ export interface LibraryPrefs {
   direction: SortDirection;
 }
 
-const KEY = 'folio.library';
+const KEY = 'liesl.library';
 const DEFAULTS: LibraryPrefs = { view: 'grid', shelf: 'all', status: 'all', sort: 'lastOpenedAt', direction: 'desc' };
 
 function load(): LibraryPrefs {

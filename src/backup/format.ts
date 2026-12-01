@@ -3,7 +3,7 @@ import type { Book, Bookmark, Collection, ReadingDay } from '../db/types';
 /**
  * Backup file layout (version 1):
  *
- *   bytes 0..7    ASCII magic "FOLIOBK1"
+ *   bytes 0..7    ASCII magic "LIESLBK1"
  *   bytes 8..15   manifest length in bytes (uint64, little endian)
  *   bytes 16..    manifest (UTF-8 JSON)
  *   then          payload: all PDF and cover blobs, concatenated
@@ -11,11 +11,9 @@ import type { Book, Bookmark, Collection, ReadingDay } from '../db/types';
  * Blob references in the manifest are offsets into the payload. Reading uses
  * Blob.slice, so restoring never loads the whole file into memory.
  */
-export const BACKUP_MAGIC = 'FOLIOBK1';
+export const BACKUP_MAGIC = 'LIESLBK1';
 export const BACKUP_VERSION = 1;
-export const BACKUP_EXTENSION = '.rmh';
-/** Extension of backups made before the rename; still restorable. */
-export const LEGACY_BACKUP_EXTENSION = '.folio';
+export const BACKUP_EXTENSION = '.liesl';
 const HEADER_SIZE = 16;
 
 export interface BlobRef {
@@ -31,7 +29,7 @@ export interface BackupBookEntry {
 }
 
 export interface BackupManifest {
-  format: 'folio-backup';
+  format: 'liesl-backup';
   version: number;
   createdAt: number;
   books: BackupBookEntry[];
@@ -63,7 +61,7 @@ export function writeBackup(source: BackupSource): Blob {
   };
 
   const manifest: BackupManifest = {
-    format: 'folio-backup',
+    format: 'liesl-backup',
     version: BACKUP_VERSION,
     createdAt: source.createdAt,
     books: source.books.map(({ book, file, cover }) => ({
@@ -107,7 +105,7 @@ function checkRef(ref: unknown, payloadSize: number, what: string): asserts ref 
 
 /** Structural validation of an untrusted manifest. */
 export function validateManifest(value: unknown, payloadSize: number): BackupManifest {
-  if (!isObject(value) || value.format !== 'folio-backup') throw new BackupError('Die Datei ist keine readmehard-Sicherung.');
+  if (!isObject(value) || value.format !== 'liesl-backup') throw new BackupError('Die Datei ist keine Liesl-Sicherung.');
   if (typeof value.version !== 'number' || value.version > BACKUP_VERSION) {
     throw new BackupError('Diese Sicherung stammt aus einer neueren App-Version.');
   }
@@ -134,9 +132,9 @@ export interface ParsedBackup {
 }
 
 export async function readBackup(file: Blob): Promise<ParsedBackup> {
-  if (file.size < HEADER_SIZE) throw new BackupError('Die Datei ist keine readmehard-Sicherung.');
+  if (file.size < HEADER_SIZE) throw new BackupError('Die Datei ist keine Liesl-Sicherung.');
   const header = new Uint8Array(await file.slice(0, HEADER_SIZE).arrayBuffer());
-  if (new TextDecoder().decode(header.slice(0, 8)) !== BACKUP_MAGIC) throw new BackupError('Die Datei ist keine readmehard-Sicherung.');
+  if (new TextDecoder().decode(header.slice(0, 8)) !== BACKUP_MAGIC) throw new BackupError('Die Datei ist keine Liesl-Sicherung.');
   const manifestLength = Number(new DataView(header.buffer).getBigUint64(8, true));
   const payloadStart = HEADER_SIZE + manifestLength;
   if (payloadStart > file.size) throw new BackupError('Die Sicherung ist unvollständig.');

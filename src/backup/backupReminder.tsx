@@ -4,8 +4,8 @@ import { ShieldCheck, X } from 'lucide-react';
 import type { Book } from '../db/types';
 import { IconButton } from '../components/ui/Button';
 
-const LAST_BACKUP_KEY = 'folio.lastBackup';
-const SNOOZE_KEY = 'folio.backupSnooze';
+const LAST_BACKUP_KEY = 'liesl.lastBackup';
+const SNOOZE_KEY = 'liesl.backupSnooze';
 const DAY_MS = 86_400_000;
 export const BACKUP_INTERVAL_MS = 30 * DAY_MS;
 export const BACKUP_SNOOZE_MS = 7 * DAY_MS;

@@ -1,4 +1,4 @@
-# readmehard
+# Liesl
 
 *So good you’ll finish twice.*
 
@@ -37,3 +37,15 @@ npm run deploy     # baut für /tablet-reader/ und veröffentlicht dist/ auf dem
 Die Seite ist danach nach ca. 1 Minute unter https://devhansl.github.io/tablet-reader/ aktualisiert.
 
 Architekturentscheidungen: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+
+## Verwendete Open-Source-Bausteine
+
+| Baustein | Zweck | Lizenz |
+| --- | --- | --- |
+| [pdf.js](https://github.com/mozilla/pdf.js) | PDF-Darstellung | Apache-2.0 |
+| [Dexie.js](https://dexie.org) | Lokale Datenbank (IndexedDB) | Apache-2.0 |
+| [StPageFlip](https://github.com/Nodlik/StPageFlip) | Blätter-Animation | MIT |
+| [onnxruntime-web](https://github.com/microsoft/onnxruntime) | Sprachsynthese-Laufzeit (WebAssembly) | MIT |
+| [piper-phonemize](https://github.com/rhasspy/piper-phonemize) / [piper-wasm](https://github.com/diffusion-studio/piper-wasm) | Text → Phoneme | MIT |
+| [eSpeak NG](https://github.com/espeak-ng/espeak-ng) (Sprachdaten im Phonemizer) | Aussprache-Regeln | GPL-3.0 |
+| [Piper-Stimme „Thorsten“ (de_DE, medium)](https://huggingface.co/rhasspy/piper-voices) / [Thorsten-Voice](https://github.com/thorstenMueller/Thorsten-Voice) | Natürliche deutsche Stimme | CC0 |

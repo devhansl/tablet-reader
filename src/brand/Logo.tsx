@@ -1,34 +1,23 @@
-import { BAR, BRAND, barPaths, inlineSize, inlineWords, STROKE, stackedLines, stackedSize } from './wordmark';
+import { BAR, BRAND, markLayout, STROKE } from './wordmark';
 
-/** Lettering in the current theme: text colour, "hard" and progress in the accent. */
-const strokeFor = (word: string) => (word === 'hard' ? 'var(--c-accent)' : 'currentColor');
-
-/** Stacked mark "read / me / hard" with the reading-progress bar (same as the app icon). */
-export function LogoMark({ className = '', title = BRAND.name }: { className?: string; title?: string }) {
-  const { width, height, barY } = stackedSize();
-  const bar = barPaths(width, barY);
+/**
+ * "liesl" in the current theme: letters in the text colour, the dot on the i
+ * and the reading-progress bar in the accent. `bar` adds the bar (as in the app icon).
+ */
+export function Logo({ className = '', bar = true, title = BRAND.name }: { className?: string; bar?: boolean; title?: string }) {
+  const m = markLayout();
+  const height = bar ? m.height : m.height - BAR.gap - BAR.stroke;
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className={className} role="img" aria-label={title}>
+    <svg viewBox={`0 0 ${m.width} ${height}`} className={className} role="img" aria-label={title}>
       <g fill="none" strokeWidth={STROKE} strokeLinecap="round" strokeLinejoin="round">
-        {stackedLines().map((l) => (
-          <path key={l.word} d={l.d} stroke={strokeFor(l.word)} />
-        ))}
-        <path d={bar.track} stroke="var(--c-border)" strokeWidth={BAR.stroke} />
-        <path d={bar.fill} stroke="var(--c-accent)" strokeWidth={BAR.stroke} />
-      </g>
-    </svg>
-  );
-}
-
-/** One-line wordmark "readmehard". */
-export function Wordmark({ className = '', title = BRAND.name }: { className?: string; title?: string }) {
-  const { width, height } = inlineSize();
-  return (
-    <svg viewBox={`0 0 ${width} ${height}`} className={className} role="img" aria-label={title}>
-      <g fill="none" strokeWidth={STROKE} strokeLinecap="round" strokeLinejoin="round">
-        {inlineWords().map((w) => (
-          <path key={w.word} d={w.d} stroke={strokeFor(w.word)} />
-        ))}
+        <path d={m.word.d} stroke="currentColor" />
+        <path d={m.word.accent} stroke="var(--c-accent)" strokeWidth={STROKE * 1.25} />
+        {bar && (
+          <>
+            <path d={m.track} stroke="var(--c-border)" strokeWidth={BAR.stroke} />
+            <path d={m.fill} stroke="var(--c-accent)" strokeWidth={BAR.stroke} />
+          </>
+        )}
       </g>
     </svg>
   );

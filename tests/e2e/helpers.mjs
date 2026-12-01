@@ -142,7 +142,7 @@ export function storedReader(page) {
   return page.evaluate(
     () =>
       new Promise((resolve) => {
-        const r = indexedDB.open('folio');
+        const r = indexedDB.open('liesl');
         r.onsuccess = () => {
           const q = r.result.transaction('books').objectStore('books').getAll();
           q.onsuccess = () => resolve(q.result.map((b) => ({ title: b.title, currentPage: b.currentPage, reader: b.reader })));

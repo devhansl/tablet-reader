@@ -52,7 +52,7 @@ export default async function pageView(ctx) {
   const boxes = await page.evaluate(
     () =>
       new Promise((resolve) => {
-        const q = indexedDB.open('folio');
+        const q = indexedDB.open('liesl');
         q.onsuccess = () => {
           const c = q.result.transaction('pageBoxes').objectStore('pageBoxes').count();
           c.onsuccess = () => resolve(c.result);

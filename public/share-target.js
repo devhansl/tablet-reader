@@ -1,6 +1,6 @@
-// Receives PDFs shared to readmehard from other apps (Android "Teilen" menu, see share_target in
+// Receives PDFs shared to Liesl from other apps (Android "Teilen" menu, see share_target in
 // the web app manifest). The files are parked in a cache and the app imports them on start.
-const SHARE_CACHE = 'folio-shared';
+const SHARE_CACHE = 'liesl-shared';
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);

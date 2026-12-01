@@ -6,6 +6,8 @@ import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { BookmarkItem } from '../bookmarks/BookmarkItem';
 import { sortBookmarks } from '../bookmarks/bookmarkRepository';
 import type { InfoHorizontal, InfoItem, InfoPrefs, InfoVertical } from './infoOverlay';
+import type { VoicePrefs } from '../tts/voicePrefs';
+import { VoiceSettings } from '../tts/VoiceSettings';
 
 export function SidePanel({
   title,
@@ -165,12 +167,14 @@ interface SettingsPanelProps {
   settings: ReaderSettings;
   info: InfoPrefs;
   onInfoChange: (patch: Partial<InfoPrefs>) => void;
+  voice: VoicePrefs;
+  onVoiceChange: (patch: Partial<VoicePrefs>) => void;
   onChange: (patch: Partial<ReaderSettings>) => void;
   onClose: () => void;
 }
 
 /** Per-book reader settings. */
-export function ReaderSettingsPanel({ settings, info, onInfoChange, onChange, onClose }: SettingsPanelProps) {
+export function ReaderSettingsPanel({ settings, info, onInfoChange, voice, onVoiceChange, onChange, onClose }: SettingsPanelProps) {
   return (
     <SidePanel title="Leseeinstellungen" onClose={onClose} dim={false}>
       <p className="px-6 pt-5 text-sm text-muted">Die Einstellungen gelten für dieses Buch.</p>
@@ -221,6 +225,7 @@ export function ReaderSettingsPanel({ settings, info, onInfoChange, onChange, on
         )}
       </div>
       <InfoSettings info={info} onChange={onInfoChange} />
+      <VoiceSettings voice={voice} onChange={onVoiceChange} />
     </SidePanel>
   );
 }

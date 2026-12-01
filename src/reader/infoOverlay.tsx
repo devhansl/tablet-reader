@@ -16,7 +16,7 @@ export interface InfoPrefs {
   size: number;
 }
 
-const KEY = 'folio.info';
+const KEY = 'liesl.info';
 export const DEFAULT_INFO_PREFS: InfoPrefs = {
   items: { pages: true, percent: false, bookTime: false },
   vertical: 'bottom',

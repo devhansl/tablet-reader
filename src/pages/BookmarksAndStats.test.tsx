@@ -98,7 +98,7 @@ describe('StatsPage', () => {
   });
 
   it('shows totals, a daily chart with table view and recently read books', async () => {
-    localStorage.removeItem('folio.stats');
+    localStorage.removeItem('liesl.stats');
     const user = userEvent.setup();
     const today = dayKey(Date.now());
     const yesterday = dayKey(Date.now() - 86_400_000);
@@ -131,7 +131,7 @@ describe('StatsPage', () => {
     // Selectable time unit, remembered.
     await user.click(screen.getByRole('radio', { name: 'Minuten' }));
     expect(screen.getAllByText('40 Minuten').length).toBeGreaterThan(0);
-    expect(JSON.parse(localStorage.getItem('folio.stats')!)).toMatchObject({ unit: 'min' });
+    expect(JSON.parse(localStorage.getItem('liesl.stats')!)).toMatchObject({ unit: 'min' });
     await user.click(screen.getByRole('radio', { name: 'Tage' }));
     expect(screen.getAllByText('0,03 Tage').length).toBeGreaterThan(0);
 

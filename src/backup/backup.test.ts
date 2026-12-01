@@ -21,7 +21,7 @@ function source(overrides: Partial<BackupSource> = {}): BackupSource {
       { id: 'm2', bookId: 'b2', page: 9, title: 'Seite 9', note: '', createdAt: 1, updatedAt: 1 },
     ],
     readingDays: [{ bookId: 'b1', day: '2026-11-30', ms: 60_000, pages: 4 }],
-    settings: { 'folio.theme': 'paper' },
+    settings: { 'liesl.theme': 'paper' },
     ...overrides,
   };
 }
@@ -37,12 +37,12 @@ describe('backup format', () => {
     expect(await text(parsed.blob(parsed.manifest.books[0]!.cover!))).toBe('cover-1');
     expect(await text(parsed.blob(parsed.manifest.books[1]!.file))).toBe('%PDF-zwei-länger');
     expect(parsed.manifest.books[1]!.cover).toBeNull();
-    expect(parsed.manifest.settings).toEqual({ 'folio.theme': 'paper' });
+    expect(parsed.manifest.settings).toEqual({ 'liesl.theme': 'paper' });
     expect(parsed.size).toBe(file.size);
   });
 
   it('rejects files that are not backups', async () => {
-    await expect(readBackup(new Blob(['%PDF-1.7 something long enough']))).rejects.toThrow('keine readmehard-Sicherung');
+    await expect(readBackup(new Blob(['%PDF-1.7 something long enough']))).rejects.toThrow('keine Liesl-Sicherung');
     await expect(readBackup(new Blob(['x']))).rejects.toThrow(BackupError);
   });
 
@@ -53,18 +53,18 @@ describe('backup format', () => {
   });
 
   it('validates manifests structurally', () => {
-    expect(() => validateManifest({ format: 'other' }, 0)).toThrow('keine readmehard-Sicherung');
-    expect(() => validateManifest({ format: 'folio-backup', version: 99, books: [], collections: [], bookmarks: [], readingDays: [] }, 0)).toThrow(
+    expect(() => validateManifest({ format: 'other' }, 0)).toThrow('keine Liesl-Sicherung');
+    expect(() => validateManifest({ format: 'liesl-backup', version: 99, books: [], collections: [], bookmarks: [], readingDays: [] }, 0)).toThrow(
       'neueren App-Version',
     );
-    expect(() => validateManifest({ format: 'folio-backup', version: 1, books: {}, collections: [], bookmarks: [], readingDays: [] }, 0)).toThrow('beschädigt');
-    const bad = { format: 'folio-backup', version: 1, books: [{ book: { id: 'x', title: 'X' }, file: { offset: 0, size: 10, type: '' }, cover: null }], collections: [], bookmarks: [], readingDays: [] };
+    expect(() => validateManifest({ format: 'liesl-backup', version: 1, books: {}, collections: [], bookmarks: [], readingDays: [] }, 0)).toThrow('beschädigt');
+    const bad = { format: 'liesl-backup', version: 1, books: [{ book: { id: 'x', title: 'X' }, file: { offset: 0, size: 10, type: '' }, cover: null }], collections: [], bookmarks: [], readingDays: [] };
     expect(() => validateManifest(bad, 5)).toThrow('unvollständig');
     expect(validateManifest(bad, 10).settings).toEqual({});
   });
 
   it('names backup files by date', () => {
-    expect(backupFileName(new Date(2026, 0, 7))).toBe('readmehard-sicherung-2026-01-07.rmh');
+    expect(backupFileName(new Date(2026, 0, 7))).toBe('liesl-sicherung-2026-01-07.liesl');
   });
 });
 
@@ -72,7 +72,7 @@ describe('restoreBackup', () => {
   it('replace: clears the library and restores everything including preferences', async () => {
     await db.books.add(makeBook({ id: 'old', hash: 'old-hash' }));
     await db.bookmarks.add({ id: 'old-mark', bookId: 'old', page: 1, title: 'x', note: '', createdAt: 1, updatedAt: 1 });
-    localStorage.setItem('folio.theme', 'dark');
+    localStorage.setItem('liesl.theme', 'dark');
 
     const parsed = await readBackup(writeBackup(source()));
     const progress: number[] = [];
@@ -86,7 +86,7 @@ describe('restoreBackup', () => {
     expect(await db.covers.get('b2')).toBeUndefined();
     expect((await db.bookmarks.toArray()).map((b) => b.id).sort()).toEqual(['m1', 'm2']);
     expect(await db.readingDays.get(['b1', '2026-11-30'])).toMatchObject({ ms: 60_000 });
-    expect(localStorage.getItem('folio.theme')).toBe('paper');
+    expect(localStorage.getItem('liesl.theme')).toBe('paper');
     expect(progress.at(-1)).toBe(2);
   });
 
@@ -94,7 +94,7 @@ describe('restoreBackup', () => {
     // Same content as b1 under a different id -> skipped.
     await db.books.add(makeBook({ id: 'mine', hash: 'h1', title: 'Meins' }));
     await db.readingDays.add({ bookId: 'b1', day: '2026-11-30', ms: 120_000, pages: 2 });
-    localStorage.setItem('folio.theme', 'dark');
+    localStorage.setItem('liesl.theme', 'dark');
 
     const parsed = await readBackup(writeBackup(source()));
     const result = await restoreBackup(parsed, 'merge');
@@ -104,7 +104,7 @@ describe('restoreBackup', () => {
     // Bookmark of the skipped book has no target book and is not added.
     expect((await db.bookmarks.toArray()).map((b) => b.id)).toEqual(['m2']);
     expect(await db.readingDays.get(['b1', '2026-11-30'])).toMatchObject({ ms: 120_000, pages: 4 });
-    expect(localStorage.getItem('folio.theme')).toBe('dark');
+    expect(localStorage.getItem('liesl.theme')).toBe('dark');
 
     // Restoring the same backup again changes nothing.
     expect(await restoreBackup(parsed, 'merge')).toMatchObject({ booksAdded: 0, booksSkipped: 2, bookmarks: 0, collections: 0 });

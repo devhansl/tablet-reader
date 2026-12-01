@@ -14,8 +14,9 @@ import pageView from './suites/page-view.mjs';
 import comfort from './suites/comfort.mjs';
 import offlineBackup from './suites/offline-backup.mjs';
 import extras from './suites/extras.mjs';
+import voiceTakeover from './suites/voice-takeover.mjs';
 
-const suites = { 'library-reader': libraryReader, gestures, 'double-pages': doublePages, 'page-view': pageView, comfort, 'offline-backup': offlineBackup, extras };
+const suites = { 'library-reader': libraryReader, gestures, 'double-pages': doublePages, 'page-view': pageView, comfort, 'offline-backup': offlineBackup, extras, 'voice-takeover': voiceTakeover };
 
 if (!existsSync('dist/index.html')) {
   console.error('dist/ fehlt – zuerst "npm run build" ausführen.');
@@ -23,7 +24,7 @@ if (!existsSync('dist/index.html')) {
 }
 
 const selected = process.argv.slice(2);
-const work = mkdtempSync(join(tmpdir(), 'folio-e2e-'));
+const work = mkdtempSync(join(tmpdir(), 'liesl-e2e-'));
 const fixtures = writeFixtures(join(work, 'pdf'));
 const server = await preview({ logLevel: 'error', preview: { port: 4410, strictPort: false, host: '127.0.0.1' } });
 const base = server.resolvedUrls.local[0];

@@ -4,7 +4,7 @@ import { Button } from '../components/ui/Button';
 import { Modal } from '../components/ui/Modal';
 import { formatBytes, formatDate } from '../library/format';
 import { backupFileName, checkSpace, createBackup, restoreBackup, type RestoreMode, type RestoreResult } from '../backup/backupService';
-import { BACKUP_EXTENSION, BackupError, LEGACY_BACKUP_EXTENSION, readBackup, type ParsedBackup } from '../backup/format';
+import { BACKUP_EXTENSION, BackupError, readBackup, type ParsedBackup } from '../backup/format';
 import { THEME_STORAGE_KEY, isThemeId } from '../theme/themes';
 import { useTheme } from '../theme/ThemeContext';
 import { SettingsCard } from './SettingsCard';
@@ -112,7 +112,7 @@ export function BackupSection() {
         <input
           ref={fileInput}
           type="file"
-          accept={`${BACKUP_EXTENSION},${LEGACY_BACKUP_EXTENSION},application/octet-stream`}
+          accept={`${BACKUP_EXTENSION},application/octet-stream`}
           className="hidden"
           data-testid="backup-input"
           onChange={(e) => {
