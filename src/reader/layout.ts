@@ -7,7 +7,12 @@ export const DEFAULT_READER_SETTINGS: ReaderSettings = {
   pageTheme: 'original',
   flipSpeed: 'normal',
   autoHideUi: true,
+  pageZoom: 1,
 };
+
+export const PAGE_ZOOM_MIN = 1;
+export const PAGE_ZOOM_MAX = 3;
+export const PAGE_ZOOM_STEP = 0.05;
 
 export const FLIP_DURATION: Record<FlipSpeed, number> = { fast: 450, normal: 750, slow: 1100 };
 
@@ -28,9 +33,14 @@ export function resolveSettings(stored: Partial<ReaderSettings> | undefined, lan
   return { ...DEFAULT_READER_SETTINGS, mode: landscape ? 'book' : 'single', ...stored };
 }
 
+/** Modes with the page-flip animation (realistic book and plain double pages). */
+export function isFlipMode(mode: ReaderMode): mode is 'book' | 'double' {
+  return mode === 'book' || mode === 'double';
+}
+
 /** Modes in which the view itself owns the reading position (no page groups). */
-export function isSelfPaging(mode: ReaderMode): mode is 'scroll' | 'book' {
-  return mode === 'scroll' || mode === 'book';
+export function isSelfPaging(mode: ReaderMode): mode is 'scroll' | 'book' | 'double' {
+  return mode === 'scroll' || isFlipMode(mode);
 }
 
 /**

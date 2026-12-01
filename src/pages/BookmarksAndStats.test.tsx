@@ -76,6 +76,15 @@ describe('BookmarksPage', () => {
     expect(router.state.location.search).toBe('?seite=12');
   });
 
+  it('"Weiterlesen" opens the book at the bookmarked page', async () => {
+    const user = userEvent.setup();
+    await seed();
+    const router = renderAt(<BookmarksPage />);
+    await user.click(await screen.findByRole('button', { name: 'Schluss weiterlesen' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/lesen/z'));
+    expect(router.state.location.search).toBe('?seite=40');
+  });
+
   it('shows an empty state', async () => {
     renderAt(<BookmarksPage />);
     expect(await screen.findByText('Keine Lesezeichen')).toBeInTheDocument();

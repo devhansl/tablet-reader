@@ -15,6 +15,8 @@ interface ScrollViewProps {
   pageCount: number;
   aspect: number;
   initialPage: number;
+  /** Page zoom for the document (crops margins). */
+  pageZoom: number;
   onPageChange: (current: number, lastVisible: number) => void;
   onToggleUi: () => void;
   onZoomChange: (zoom: number) => void;
@@ -34,7 +36,7 @@ interface Anchor {
 }
 
 /** Continuous vertical scrolling with page virtualization. */
-export function ScrollView({ ref, doc, pageCount, aspect, initialPage, onPageChange, onToggleUi, onZoomChange }: ScrollViewProps) {
+export function ScrollView({ ref, doc, pageCount, aspect, initialPage, pageZoom, onPageChange, onToggleUi, onZoomChange }: ScrollViewProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const size = useElementSize(scrollerRef);
@@ -226,7 +228,7 @@ export function ScrollView({ ref, doc, pageCount, aspect, initialPage, onPageCha
         {pageWidth > 0 &&
           visible.map((page) => (
             <div key={page} className="absolute" style={{ top: PAD + (page - 1) * stride, left: pageLeft }}>
-              <PageCanvas doc={doc} pageNumber={page} width={pageWidth} height={pageHeight} pagesOnScreen={Math.max(2, visible.length)} />
+              <PageCanvas doc={doc} pageNumber={page} width={pageWidth} height={pageHeight} pagesOnScreen={Math.max(2, visible.length)} contentZoom={pageZoom} />
             </div>
           ))}
       </div>

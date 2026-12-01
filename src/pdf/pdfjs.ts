@@ -5,9 +5,14 @@ GlobalWorkerOptions.workerSrc = workerUrl;
 
 const ASSET_BASE = `${import.meta.env.BASE_URL}pdfjs/`;
 
-/** Files up to this size are handed to pdf.js in one piece; larger ones are read on demand. */
-export const RANGE_THRESHOLD = 8 * 1024 * 1024;
-const RANGE_CHUNK_SIZE = 256 * 1024;
+/**
+ * Files up to this size are read from IndexedDB in ONE request and handed to pdf.js.
+ * Reads of stored blobs share Chrome's IndexedDB queue with all other queries: many
+ * small range reads (on slow tablet storage) delayed the library for seconds to minutes
+ * after closing a book. Only very large files are read on demand, in big chunks.
+ */
+export const RANGE_THRESHOLD = 256 * 1024 * 1024;
+const RANGE_CHUNK_SIZE = 1024 * 1024;
 
 export type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 
@@ -40,12 +45,23 @@ class BlobRangeTransport extends PDFDataRangeTransport {
     this.failed.catch(() => {});
   }
 
+  private aborted = false;
+
   override requestDataRange(begin: number, end: number): void {
+    // After the document is closed, queued reads must not keep IndexedDB busy.
+    if (this.aborted) return;
     this.blob
       .slice(begin, end)
       .arrayBuffer()
-      .then((buffer) => this.onDataRange(begin, new Uint8Array(buffer)))
+      .then((buffer) => {
+        if (!this.aborted) this.onDataRange(begin, new Uint8Array(buffer));
+      })
       .catch((error: unknown) => this.fail(error));
+  }
+
+  override abort(): void {
+    this.aborted = true;
+    super.abort();
   }
 }
 

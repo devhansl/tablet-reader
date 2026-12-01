@@ -13,7 +13,9 @@ export interface ZoomHandle {
 interface PagedViewProps {
   ref?: Ref<ZoomHandle>;
   doc: PDFDocumentProxy;
-  mode: Exclude<ReaderMode, 'scroll'>;
+  mode: Extract<ReaderMode, 'single' | 'multi'>;
+  /** Page zoom for the document (crops margins). */
+  pageZoom: number;
   pages: readonly number[];
   aspect: number;
   canPrev: boolean;
@@ -44,8 +46,8 @@ type Gesture =
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const mid = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
-/** Single, double and multi-page modes with pinch zoom, pan, swipe and tap zones. */
-export function PagedView({ ref, doc, mode, pages, aspect, canPrev, canNext, onPrev, onNext, onToggleUi, onZoomChange }: PagedViewProps) {
+/** Single and multi-page modes with pinch zoom, pan, swipe and tap zones. */
+export function PagedView({ ref, doc, mode, pages, aspect, pageZoom, canPrev, canNext, onPrev, onNext, onToggleUi, onZoomChange }: PagedViewProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const size = useElementSize(viewportRef);
@@ -290,24 +292,10 @@ export function PagedView({ ref, doc, mode, pages, aspect, canPrev, canNext, onP
   }, []);
 
   // Layout of the current group.
-  const double = mode === 'double';
-  const slots = double ? 2 : mode === 'multi' ? Math.max(pages.length, 1) : 1;
+  const slots = mode === 'multi' ? Math.max(pages.length, 1) : 1;
   const availW = Math.max(0, size.width - PADDING * 2);
   const availH = Math.max(0, size.height - PADDING * 2);
-  const fit = double
-    ? fitGrid(availW, availH, aspect, 2, 0, 2)
-    : mode === 'multi'
-      ? fitGrid(availW, availH, aspect, slots, GAP)
-      : fitGrid(availW, availH, aspect, 1, 0);
-
-  // Double mode: a single first/last page sits on its natural side of the spine.
-  const doubleSlots: (number | null)[] = double
-    ? pages.length === 2
-      ? [...pages]
-      : pages[0] === 1
-        ? [null, 1]
-        : [pages[0] ?? null, null]
-    : [];
+  const fit = fitGrid(availW, availH, aspect, slots, mode === 'multi' ? GAP : 0);
 
   return (
     <div
@@ -321,50 +309,20 @@ export function PagedView({ ref, doc, mode, pages, aspect, canPrev, canNext, onP
     >
       <div ref={contentRef} className="absolute inset-0 flex origin-top-left items-center justify-center will-change-transform">
         {size.width > 0 && fit.pageWidth > 0 && (
-          <>
-            {double ? (
-              <div className="relative flex">
-                {doubleSlots.map((page, i) =>
-                  page === null ? (
-                    <div key={`empty-${i}`} style={{ width: fit.pageWidth, height: fit.pageHeight }} />
-                  ) : (
-                    <PageCanvas
-                      key={page}
-                      doc={doc}
-                      pageNumber={page}
-                      width={fit.pageWidth}
-                      height={fit.pageHeight}
-                      resolution={renderZoom}
-                      pagesOnScreen={2}
-                    />
-                  ),
-                )}
-                {pages.length === 2 && (
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-y-0 left-1/2 w-16 -translate-x-1/2 bg-[linear-gradient(90deg,transparent,rgb(0_0_0/0.10)_45%,rgb(0_0_0/0.18)_50%,rgb(0_0_0/0.10)_55%,transparent)]"
-                  />
-                )}
-              </div>
-            ) : (
-              <div
-                className="grid"
-                style={{ gridTemplateColumns: `repeat(${fit.cols}, ${fit.pageWidth}px)`, gap: mode === 'multi' ? GAP : 0 }}
-              >
-                {pages.map((page) => (
-                  <PageCanvas
-                    key={page}
-                    doc={doc}
-                    pageNumber={page}
-                    width={fit.pageWidth}
-                    height={fit.pageHeight}
-                    resolution={renderZoom}
-                    pagesOnScreen={pages.length}
-                  />
-                ))}
-              </div>
-            )}
-          </>
+          <div className="grid" style={{ gridTemplateColumns: `repeat(${fit.cols}, ${fit.pageWidth}px)`, gap: mode === 'multi' ? GAP : 0 }}>
+            {pages.map((page) => (
+              <PageCanvas
+                key={page}
+                doc={doc}
+                pageNumber={page}
+                width={fit.pageWidth}
+                height={fit.pageHeight}
+                resolution={renderZoom}
+                pagesOnScreen={pages.length}
+                contentZoom={pageZoom}
+              />
+            ))}
+          </div>
         )}
       </div>
     </div>

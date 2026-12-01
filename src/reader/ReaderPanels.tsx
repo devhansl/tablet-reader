@@ -137,7 +137,7 @@ export function ReaderSettingsPanel({ settings, onChange, onClose }: SettingsPan
             />
           </Row>
         )}
-        {settings.mode === 'book' && (
+        {(settings.mode === 'book' || settings.mode === 'double') && (
           <Row label="Blättergeschwindigkeit">
             <SegmentedControl label="Blättergeschwindigkeit" value={settings.flipSpeed} options={FLIP_SPEEDS} onChange={(flipSpeed) => onChange({ flipSpeed })} />
           </Row>

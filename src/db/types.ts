@@ -14,6 +14,8 @@ export interface ReaderSettings {
   flipSpeed: FlipSpeed;
   /** Hide the toolbars automatically when turning pages. */
   autoHideUi: boolean;
+  /** Page zoom for the whole document (1 = fit); crops wide margins in every mode. */
+  pageZoom: number;
 }
 
 export interface Book {

@@ -22,6 +22,9 @@ import {
 import type { ReaderMode, ReaderSettings } from '../db/types';
 import { IconButton } from '../components/ui/Button';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
+import { PAGE_ZOOM_MAX, PAGE_ZOOM_MIN, PAGE_ZOOM_STEP } from './layout';
+
+const PAGE_ZOOM_BUTTON_STEP = 0.1;
 
 const MODE_OPTIONS = [
   { value: 'book' as ReaderMode, label: 'Buchmodus', icon: BookOpenText },
@@ -92,21 +95,19 @@ interface BottomBarProps {
   lastPage: number;
   pageCount: number;
   progress: number;
-  zoom: number;
-  /** Zoom controls are hidden in modes without zoom (book mode). */
-  zoomEnabled: boolean;
+  /** Page zoom for the whole document (1 = fit), works in every mode. */
+  pageZoom: number;
+  onPageZoomChange: (zoom: number) => void;
   canPrev: boolean;
   canNext: boolean;
   onPrev: () => void;
   onNext: () => void;
   onGoTo: (page: number) => void;
-  onZoomIn: () => void;
-  onZoomOut: () => void;
-  onZoomReset: () => void;
 }
 
 export function ReaderBottomBar(props: BottomBarProps) {
-  const { visible, firstPage, lastPage, pageCount, progress, zoom, canPrev, canNext, onPrev, onNext, onGoTo } = props;
+  const { visible, firstPage, lastPage, pageCount, progress, pageZoom, onPageZoomChange, canPrev, canNext, onPrev, onNext, onGoTo } = props;
+  const zoomPercent = Math.round(pageZoom * 100);
   const [input, setInput] = useState(String(firstPage));
   const [slider, setSlider] = useState<number | null>(null);
 
@@ -175,22 +176,41 @@ export function ReaderBottomBar(props: BottomBarProps) {
         </span>
         <span className="ml-2 w-12 text-right tabular-nums">{Math.round(progress * 100)} %</span>
       </form>
-      {props.zoomEnabled && (
-        <>
-          <div className="mx-1 h-8 w-px shrink-0 bg-border" />
-          <IconButton icon={ZoomOut} label="Verkleinern" onClick={props.onZoomOut} />
-          <button
-            type="button"
-            onClick={props.onZoomReset}
-            title="Zoom zurücksetzen"
-            aria-label={`Zoom ${Math.round(zoom * 100)} %, zurücksetzen`}
-            className="h-10 w-16 shrink-0 rounded-full text-sm tabular-nums hover:bg-surface-2"
-          >
-            {Math.round(zoom * 100)} %
-          </button>
-          <IconButton icon={ZoomIn} label="Vergrößern" onClick={props.onZoomIn} />
-        </>
-      )}
+      <div className="mx-1 h-8 w-px shrink-0 bg-border" />
+      <div className="flex shrink-0 items-center" role="group" aria-label="Seitenzoom">
+        <IconButton
+          icon={ZoomOut}
+          label="Seite verkleinern"
+          onClick={() => onPageZoomChange(pageZoom - PAGE_ZOOM_BUTTON_STEP)}
+          disabled={pageZoom <= PAGE_ZOOM_MIN}
+        />
+        <input
+          type="range"
+          min={PAGE_ZOOM_MIN}
+          max={PAGE_ZOOM_MAX}
+          step={PAGE_ZOOM_STEP}
+          value={pageZoom}
+          aria-label="Seitenzoom"
+          aria-valuetext={`${zoomPercent} %`}
+          className="h-11 w-28 cursor-pointer accent-[var(--c-accent)] lg:w-36"
+          onChange={(e) => onPageZoomChange(Number(e.target.value))}
+        />
+        <IconButton
+          icon={ZoomIn}
+          label="Seite vergrößern"
+          onClick={() => onPageZoomChange(pageZoom + PAGE_ZOOM_BUTTON_STEP)}
+          disabled={pageZoom >= PAGE_ZOOM_MAX}
+        />
+        <button
+          type="button"
+          onClick={() => onPageZoomChange(1)}
+          title="Seitenzoom zurücksetzen"
+          aria-label={`Seitenzoom ${zoomPercent} %, zurücksetzen`}
+          className="h-10 w-14 shrink-0 rounded-full text-sm tabular-nums hover:bg-surface-2"
+        >
+          {zoomPercent} %
+        </button>
+      </div>
       <IconButton icon={ChevronRight} label="Nächste Seite" onClick={onNext} disabled={!canNext} size="lg" />
     </footer>
   );

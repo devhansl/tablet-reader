@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bookState, computeBookSize, maxStackWidth, stackWidths, visiblePages, visibleSpan } from './bookLayout';
+import { bookState, computeBookSize, maxStackWidth, pageSide, stackShadow, stackWidths, visiblePages, visibleSpan } from './bookLayout';
 
 describe('computeBookSize', () => {
   it('opens a double spread in landscape', () => {
@@ -63,5 +63,32 @@ describe('bookState and visibleSpan', () => {
     expect(visibleSpan(bounds, 'closed-back', false)).toEqual({ left: 100, right: 700 });
     expect(visibleSpan(bounds, 'open', false)).toEqual({ left: 100, right: 1300 });
     expect(visibleSpan(bounds, 'open', true)).toEqual({ left: 700, right: 1300 });
+  });
+});
+
+describe('double-page flip layout', () => {
+  it('keeps two pages side by side when forced (double mode in portrait)', () => {
+    expect(computeBookSize(924, 1480, 0.707, { forceSpread: true }).portrait).toBe(false);
+  });
+
+  it('places pages on the correct side with and without a single cover page', () => {
+    expect([0, 1, 2].map((i) => pageSide(i, false, true))).toEqual(['right', 'left', 'right']);
+    expect([0, 1, 2].map((i) => pageSide(i, false, false))).toEqual(['left', 'right', 'left']);
+    expect(pageSide(3, true, false)).toBe('right');
+  });
+
+  it('computes spreads without a single cover page', () => {
+    expect(visiblePages(0, 10, false, false)).toEqual({ first: 1, last: 2 });
+    expect(visiblePages(3, 10, false, false)).toEqual({ first: 3, last: 4 });
+  });
+});
+
+describe('stackShadow', () => {
+  it('draws one layer per sheet towards the given side plus a contact shadow', () => {
+    const left = stackShadow(7, -1);
+    expect(left.split(', ').length).toBe(12); // 10 sheets + closing line + contact shadow
+    expect(left.startsWith('-0.70px 0.42px')).toBe(true);
+    expect(stackShadow(7, 1).startsWith('0.70px 0.42px')).toBe(true);
+    expect(stackShadow(0.2, 1)).toBe('none');
   });
 });

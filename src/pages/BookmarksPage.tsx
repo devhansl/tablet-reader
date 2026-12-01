@@ -6,6 +6,7 @@ import { db } from '../db/db';
 import type { Book, Bookmark } from '../db/types';
 import { PageHeader } from '../components/layout/PageHeader';
 import { EmptyState } from '../components/ui/EmptyState';
+import { LoadingState } from '../components/ui/LoadingState';
 import { IconButton } from '../components/ui/Button';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { BookmarkItem } from '../bookmarks/BookmarkItem';
@@ -59,6 +60,8 @@ export function BookmarksPage() {
         title="Lesezeichen"
         subtitle={total === 0 ? 'Alle Lesezeichen deiner Bibliothek' : total === 1 ? '1 Lesezeichen' : `${total} Lesezeichen`}
       />
+
+      {(!bookmarks || !books) && <LoadingState label="Lesezeichen werden geladen …" />}
 
       {bookmarks && books && total === 0 && (
         <EmptyState icon={BookMarked} title="Keine Lesezeichen">

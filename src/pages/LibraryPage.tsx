@@ -4,6 +4,7 @@ import { ArrowDownWideNarrow, ArrowUpNarrowWide, FilePlus2, LayoutGrid, Library,
 import { db } from '../db/db';
 import { PageHeader } from '../components/layout/PageHeader';
 import { EmptyState } from '../components/ui/EmptyState';
+import { LoadingState } from '../components/ui/LoadingState';
 import { Button, IconButton } from '../components/ui/Button';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { applyLibraryQuery, SHELF_ALL, SHELF_FAVORITES, SORT_LABELS, STATUS_LABELS, type SortKey, type StatusFilter } from '../library/query';
@@ -145,6 +146,8 @@ export function LibraryPage() {
           <SegmentedControl label="Ansicht" value={prefs.view} options={VIEW_OPTIONS} onChange={(view) => setPrefs({ view })} iconOnly />
         </div>
       )}
+
+      {!books && <LoadingState label="Bibliothek wird geladen …" />}
 
       {books && total === 0 && (
         <EmptyState icon={Library} title="Noch keine Bücher">

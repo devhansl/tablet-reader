@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Pencil, StickyNote, Trash2 } from 'lucide-react';
+import { BookOpen, Pencil, StickyNote, Trash2 } from 'lucide-react';
 import type { Bookmark } from '../db/types';
 import { Button, IconButton } from '../components/ui/Button';
 import { deleteBookmark, updateBookmark } from './bookmarkRepository';
@@ -86,7 +86,10 @@ export function BookmarkItem({ bookmark, onOpen, leading, context }: BookmarkIte
           </Button>
         </div>
       ) : (
-        <div className="flex shrink-0">
+        <div className="flex shrink-0 items-center gap-1">
+          <Button icon={BookOpen} variant="secondary" className="mr-1 h-10 px-4" onClick={() => onOpen(bookmark)} aria-label={`${bookmark.title} weiterlesen`}>
+            Weiterlesen
+          </Button>
           <IconButton icon={Pencil} label={`${bookmark.title} bearbeiten`} className="text-muted" onClick={() => setEditing(true)} />
           <IconButton icon={Trash2} label={`${bookmark.title} löschen`} className="text-muted" onClick={() => setConfirming(true)} />
         </div>

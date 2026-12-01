@@ -15,6 +15,11 @@ interface PageCanvasProps {
   className?: string;
   /** No drop shadow (used inside the book mode, which draws its own paper). */
   flat?: boolean;
+  /**
+   * Page zoom: the content is enlarged around the centre while the page keeps its size,
+   * cropping wide white margins. Only the visible part is rendered.
+   */
+  contentZoom?: number;
 }
 
 function isCancelled(error: unknown): boolean {
@@ -34,6 +39,7 @@ export const PageCanvas = memo(function PageCanvas({
   pagesOnScreen = 1,
   className = '',
   flat = false,
+  contentZoom = 1,
 }: PageCanvasProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState<{ w: number; h: number } | null>(null);
@@ -45,6 +51,11 @@ export const PageCanvas = memo(function PageCanvas({
     let cancelled = false;
     let task: { cancel: () => void } | null = null;
     let pending: HTMLCanvasElement | null = null;
+    const zoom = Math.max(1, contentZoom);
+
+    // Instant feedback while zooming: scale the current image until the sharp one is ready.
+    const current = host.querySelector('canvas');
+    if (current?.dataset.zoom) current.style.transform = `scale(${zoom / Number(current.dataset.zoom)})`;
 
     (async () => {
       const page = await doc.getPage(pageNumber);
@@ -57,12 +68,20 @@ export const PageCanvas = memo(function PageCanvas({
 
       const dpr = Math.min(window.devicePixelRatio || 1, 3);
       const pixelScale = renderScaleFor(cssW, cssH, dpr * resolution, pagesOnScreen);
-      const viewport = page.getViewport({ scale: cssScale * pixelScale });
+      // Visible area in device pixels; the zoomed page is shifted so its centre stays centred.
+      const outW = Math.max(1, Math.floor(cssW * pixelScale));
+      const outH = Math.max(1, Math.floor(cssH * pixelScale));
+      const viewport = page.getViewport({
+        scale: cssScale * zoom * pixelScale,
+        offsetX: -((cssW * zoom - cssW) / 2) * pixelScale,
+        offsetY: -((cssH * zoom - cssH) / 2) * pixelScale,
+      });
 
       const canvas = document.createElement('canvas');
       pending = canvas;
-      canvas.width = Math.max(1, Math.floor(viewport.width));
-      canvas.height = Math.max(1, Math.floor(viewport.height));
+      canvas.width = outW;
+      canvas.height = outH;
+      canvas.dataset.zoom = String(zoom);
       canvas.style.width = '100%';
       canvas.style.height = '100%';
       canvas.style.display = 'block';
@@ -91,7 +110,7 @@ export const PageCanvas = memo(function PageCanvas({
         pending.height = 0;
       }
     };
-  }, [doc, pageNumber, width, height, resolution, pagesOnScreen]);
+  }, [doc, pageNumber, width, height, resolution, pagesOnScreen, contentZoom]);
 
   // Release the last canvas on unmount.
   useEffect(() => {
@@ -110,7 +129,7 @@ export const PageCanvas = memo(function PageCanvas({
       <div
         ref={hostRef}
         data-page={pageNumber}
-        className={flat ? 'relative bg-white' : 'relative bg-white shadow-[0_1px_3px_rgb(0_0_0/0.18),0_10px_30px_-12px_rgb(0_0_0/0.35)]'}
+        className={`relative overflow-hidden bg-white ${flat ? '' : 'shadow-[0_1px_3px_rgb(0_0_0/0.18),0_10px_30px_-12px_rgb(0_0_0/0.35)]'}`}
         style={{ width: fit?.w ?? width, height: fit?.h ?? height }}
       />
       {failed && (

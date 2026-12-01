@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router-dom';
 import { db } from '../db/db';
@@ -147,11 +147,14 @@ describe('ReaderPage', () => {
     const modes = screen.getByRole('radiogroup', { name: 'Ansichtsmodus' });
 
     await user.click(within(modes).getByRole('radio', { name: 'Doppelseite' }));
-    await waitFor(() => expect(renderedPages()).toEqual([4, 5]));
+    // Double pages now use the page-flip view (plain variant): spread 4–5.
+    await waitFor(() => expect(screen.getByTestId('book-view')).toHaveAttribute('data-variant', 'plain'));
+    await waitFor(() => expect(pageInput()).toHaveValue('4'));
     await user.click(screen.getByRole('button', { name: 'Leseeinstellungen' }));
     await user.click(screen.getByRole('switch', { name: 'Titelseite einzeln anzeigen' }));
     await user.click(screen.getByRole('button', { name: 'Leseeinstellungen schließen' }));
-    await waitFor(() => expect(renderedPages()).toEqual([3, 4]));
+    // Without a single cover page the spreads are 1–2, 3–4 …
+    await waitFor(() => expect(pageInput()).toHaveValue('3'));
 
     await user.click(within(modes).getByRole('radio', { name: 'Mehrseitig' }));
     await waitFor(() => expect(renderedPages()).toEqual([1, 2, 3, 4]));
@@ -192,7 +195,8 @@ describe('ReaderPage', () => {
     expect(flip.index).toBe(3);
     await waitFor(() => expect(pageInput()).toHaveValue('4'));
     await waitFor(() => expect(renderedPages()).toEqual([2, 3, 4, 5, 6, 7, 8]));
-    expect(document.querySelectorAll('.book-stack')).toHaveLength(2);
+    // Open spread: one page block per half (read pages left, unread right).
+    expect(document.querySelectorAll('.book-block')).toHaveLength(2);
     expect(screen.queryByRole('button', { name: 'Vergrößern' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Nächste Seite' }));
@@ -204,7 +208,11 @@ describe('ReaderPage', () => {
     expect(flip.calls).toContain('turnToPage:9');
     expect(pageInput()).toHaveValue('10');
     // Closed at the back cover: everything read, no unread stack left.
-    expect(document.querySelectorAll('.book-stack--right')).toHaveLength(0);
+    const blocks = document.querySelectorAll<HTMLElement>('.book-block');
+    expect(blocks).toHaveLength(1);
+    // Edges only on the left (read) side: every sheet layer is offset to the left.
+    expect(blocks[0]!.style.boxShadow).toContain(') -0.7px 0.42px');
+    expect(blocks[0]!.style.boxShadow).not.toContain(') 0.7px 0.42px');
     await waitFor(async () => expect(await db.books.get('r')).toMatchObject({ currentPage: 10, progress: 1 }), { timeout: 2000 });
   });
 
@@ -273,6 +281,38 @@ describe('ReaderPage', () => {
     await screen.findByTestId('reader');
     expect(pageInput()).toHaveValue('8');
     await waitFor(() => expect(router.state.location.search).toBe(''));
+  });
+
+  it('page zoom: slider, buttons and reset apply to the document and are saved per book', async () => {
+    const user = userEvent.setup();
+    await openReader({ reader: { mode: 'single' } });
+    const slider = screen.getByRole('slider', { name: 'Seitenzoom' });
+    expect(slider).toHaveValue('1');
+
+    await user.click(screen.getByRole('button', { name: 'Seite vergrößern' }));
+    await user.click(screen.getByRole('button', { name: 'Seite vergrößern' }));
+    expect(screen.getByRole('button', { name: /^Seitenzoom 120 %/ })).toBeInTheDocument();
+    fireEvent.change(slider, { target: { value: '1.75' } });
+    expect(screen.getByRole('button', { name: /^Seitenzoom 175 %/ })).toBeInTheDocument();
+    await waitFor(async () => expect((await db.books.get('r'))?.reader).toMatchObject({ pageZoom: 1.75 }), { timeout: 2000 });
+
+    // The zoom stays when turning pages and switching modes.
+    await user.click(screen.getByRole('button', { name: 'Nächste Seite' }));
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Ansichtsmodus' })).getByRole('radio', { name: 'Buchmodus' }));
+    expect(screen.getByRole('button', { name: /^Seitenzoom 175 %/ })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^Seitenzoom 175 %/ }));
+    expect(screen.getByRole('slider', { name: 'Seitenzoom' })).toHaveValue('1');
+    expect(screen.getByRole('button', { name: 'Seite verkleinern' })).toBeDisabled();
+  });
+
+  it('page zoom saved with a delay never overwrites a mode chosen right afterwards', async () => {
+    const user = userEvent.setup();
+    await openReader({ reader: { mode: 'single' } });
+    await user.click(screen.getByRole('button', { name: 'Seite vergrößern' }));
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Ansichtsmodus' })).getByRole('radio', { name: 'Fortlaufend' }));
+    await new Promise((r) => setTimeout(r, 700)); // longer than the zoom save delay
+    expect((await db.books.get('r'))?.reader).toMatchObject({ mode: 'scroll', pageZoom: 1.1 });
   });
 
   it('shows an error for missing books', async () => {

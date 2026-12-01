@@ -106,13 +106,17 @@
   }
 }
 
-/* ---------- Realistic book mode ---------- */
+/* ---------- Page-flip views (realistic book + plain double pages) ---------- */
 .book-flip .stf__wrapper {
   position: absolute;
   inset: 0;
 }
+/* Soft light on the "table" so the book reads as an object. */
+.book-surface {
+  background: radial-gradient(120% 90% at 50% 35%, rgb(255 255 255 / 0.05), transparent 60%), var(--c-bg);
+}
 .book-page {
-  background: #fdfbf6;
+  background: #fbf8f1;
   overflow: hidden;
   /* Keep the multiply blend of the shade inside its own page. */
   isolation: isolate;
@@ -130,72 +134,106 @@
   inset: 0;
   pointer-events: none;
   mix-blend-mode: multiply;
-  background-color: #f9f4e8;
-  background-image: var(--book-curve), var(--book-grain);
+  background-color: #faf5ea;
+  background-image: var(--book-curve), var(--book-edges), var(--book-grain);
+  --book-edges: linear-gradient(to bottom, rgb(0 0 0 / 0.05), transparent 2.5%, transparent 96%, rgb(0 0 0 / 0.08));
   --book-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .5 0 0 0 0 .42 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
+/*
+ * Curvature towards the spine: a deep gutter, the page rising out of it (soft
+ * light band) and gently falling off towards the outer edge.
+ */
 .book-page[data-side='left'] .book-page__shade {
   --book-curve: linear-gradient(
     to left,
-    rgb(0 0 0 / 0.26) 0%,
-    rgb(0 0 0 / 0.1) 2.5%,
-    rgb(0 0 0 / 0.03) 7%,
-    transparent 14%,
-    transparent 97%,
-    rgb(0 0 0 / 0.06) 100%
+    rgb(0 0 0 / 0.42) 0%,
+    rgb(0 0 0 / 0.24) 1.2%,
+    rgb(0 0 0 / 0.11) 3.5%,
+    rgb(0 0 0 / 0.03) 7.5%,
+    rgb(255 255 255 / 0) 11%,
+    rgb(0 0 0 / 0) 70%,
+    rgb(0 0 0 / 0.05) 94%,
+    rgb(0 0 0 / 0.12) 100%
   );
 }
 .book-page[data-side='right'] .book-page__shade {
   --book-curve: linear-gradient(
     to right,
-    rgb(0 0 0 / 0.26) 0%,
-    rgb(0 0 0 / 0.1) 2.5%,
-    rgb(0 0 0 / 0.03) 7%,
-    transparent 14%,
-    transparent 97%,
-    rgb(0 0 0 / 0.06) 100%
+    rgb(0 0 0 / 0.42) 0%,
+    rgb(0 0 0 / 0.24) 1.2%,
+    rgb(0 0 0 / 0.11) 3.5%,
+    rgb(0 0 0 / 0.03) 7.5%,
+    rgb(255 255 255 / 0) 11%,
+    rgb(0 0 0 / 0) 70%,
+    rgb(0 0 0 / 0.05) 94%,
+    rgb(0 0 0 / 0.12) 100%
   );
 }
 /* The front cover is a hard board with a hinge instead of a curved page. */
 .book-page[data-cover='front'] .book-page__shade {
-  --book-curve: linear-gradient(to right, rgb(0 0 0 / 0.3) 0%, rgb(255 255 255 / 0.5) 0.8%, rgb(0 0 0 / 0.08) 2%, transparent 4%);
+  --book-curve: linear-gradient(to right, rgb(0 0 0 / 0.35) 0%, rgb(255 255 255 / 0.4) 0.8%, rgb(0 0 0 / 0.1) 2.2%, transparent 4.5%);
 }
+/* Plain double pages: clean white sheets with a light gutter, no paper look. */
+.book-page--plain {
+  background: #ffffff;
+}
+.book-page--plain .book-page__shade {
+  background-color: transparent;
+  background-image: var(--book-curve);
+}
+.book-page--plain[data-side='left'] .book-page__shade {
+  --book-curve: linear-gradient(to left, rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.05) 2.5%, transparent 7%);
+}
+.book-page--plain[data-side='right'] .book-page__shade {
+  --book-curve: linear-gradient(to right, rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.05) 2.5%, transparent 7%);
+}
+.flip-sheet {
+  background: #ffffff;
+  box-shadow:
+    0 1px 3px rgb(0 0 0 / 0.2),
+    0 18px 40px -16px rgb(0 0 0 / 0.45);
+}
+
+/* Hardcover board under the page block (leather-like, bevelled, casting a ground shadow). */
 .book-board {
   position: absolute;
-  border-radius: 6px;
-  background: linear-gradient(180deg, #4a3d33, #3a2f27);
+  border-radius: 7px;
+  background-color: #4a3426;
+  background-image:
+    radial-gradient(130% 100% at 30% 20%, rgb(255 255 255 / 0.10), transparent 55%),
+    linear-gradient(180deg, rgb(255 255 255 / 0.04), rgb(0 0 0 / 0.22)),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='l'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.4' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23l)'/%3E%3C/svg%3E");
   box-shadow:
-    0 30px 60px -20px rgb(0 0 0 / 0.65),
-    0 6px 14px rgb(0 0 0 / 0.3);
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    inset 0 -2px 3px rgb(0 0 0 / 0.35),
+    inset 0 0 0 1px rgb(0 0 0 / 0.35),
+    0 2px 4px rgb(0 0 0 / 0.35),
+    0 30px 60px -18px rgb(0 0 0 / 0.7),
+    0 60px 90px -40px rgb(0 0 0 / 0.5);
   transition:
     left 300ms ease,
     width 300ms ease;
 }
-.book-stack {
+/* Spine of the open hardcover, visible above and below the page block. */
+.book-board__spine {
   position: absolute;
-  background-image:
-    linear-gradient(var(--stack-shade-dir), rgb(0 0 0 / 0.22), transparent 70%),
-    repeating-linear-gradient(90deg, #f4efe3 0 1px, #d8d0bf 1px 2px);
-  transition:
-    left 300ms ease,
-    width 300ms ease;
+  top: 0;
+  bottom: 0;
+  width: 18px;
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.35), rgb(255 255 255 / 0.08) 45%, rgb(0 0 0 / 0.35));
 }
-.book-stack--left {
-  --stack-shade-dir: to left;
-  clip-path: polygon(0 1.2%, 100% 0, 100% 100%, 0 98.8%);
-}
-.book-stack--right {
-  --stack-shade-dir: to right;
-  clip-path: polygon(0 0, 100% 1.2%, 100% 98.8%, 0 100%);
-}
-.book-stack-bottom {
+/* Page block under each half; its box-shadow layers draw the visible page edges. */
+.book-block {
   position: absolute;
-  background-image:
-    linear-gradient(to bottom, rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.25)),
-    repeating-linear-gradient(180deg, #f4efe3 0 1px, #d8d0bf 1px 2px);
+  background: #f2ede1;
   transition:
     left 300ms ease,
     width 300ms ease;
+}
+/* Gentle light falloff across the open book (above the pages, below the toolbars). */
+.book-light {
+  background: radial-gradient(140% 110% at 38% 22%, transparent 55%, rgb(0 0 0 / 0.07) 100%);
+  mix-blend-mode: multiply;
 }
 
 /* ---------- Reader page colours (per book) ---------- */

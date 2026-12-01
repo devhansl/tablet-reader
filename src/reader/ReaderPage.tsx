@@ -8,9 +8,9 @@ import { saveReaderSettings, saveReadingPosition } from '../library/bookReposito
 import { addBookmark, toggleBookmark } from '../bookmarks/bookmarkRepository';
 import { useReadingTracker } from '../stats/useReadingTracker';
 import type { PDFDocumentProxy } from '../pdf/pdfjs';
-import { buildGroups, clamp, FLIP_DURATION, groupIndexOf, isSelfPaging, progressFor, resolveSettings } from './layout';
+import { buildGroups, clamp, FLIP_DURATION, groupIndexOf, isFlipMode, isSelfPaging, PAGE_ZOOM_MAX, PAGE_ZOOM_MIN, progressFor, resolveSettings } from './layout';
 import { useFullscreen, usePdfDocument } from './hooks';
-import { PagedView, type ZoomHandle } from './PagedView';
+import { PagedView } from './PagedView';
 import { ScrollView, type ScrollHandle } from './ScrollView';
 import { BookView, type BookHandle } from './BookView';
 import { PageOverview } from './PageOverview';
@@ -20,6 +20,8 @@ import { BookmarksPanel, ReaderSettingsPanel } from './ReaderPanels';
 const SAVE_DELAY = 600;
 
 type Panel = 'overview' | 'bookmarks' | 'settings' | null;
+
+const noop = () => {};
 
 function CenterMessage({ children }: { children: React.ReactNode }) {
   return <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center text-muted">{children}</div>;
@@ -88,9 +90,7 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
   const [uiVisible, setUiVisible] = useState(true);
   const [panel, setPanel] = useState<Panel>(null);
   const panelOpen = panel !== null;
-  const [zoom, setZoom] = useState(1);
   const fullscreen = useFullscreen();
-  const pagedRef = useRef<ZoomHandle>(null);
   const scrollRef = useRef<ScrollHandle>(null);
   const bookRef = useRef<BookHandle>(null);
 
@@ -141,14 +141,47 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
     // Only once per opened book.
   }, [book.id]);
 
+  // Latest settings, so a delayed save never writes an outdated snapshot.
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const zoomSaveTimer = useRef<number | undefined>(undefined);
+  const cancelZoomSave = () => {
+    window.clearTimeout(zoomSaveTimer.current);
+    zoomSaveTimer.current = undefined;
+  };
+
   const updateSettings = useCallback(
     (patch: Partial<ReaderSettings>) => {
+      // This save contains everything, including a pending page zoom.
+      cancelZoomSave();
       setSettings((prev) => {
         const next = { ...prev, ...patch };
         void saveReaderSettings(book.id, next);
         return next;
       });
-      setZoom(1);
+    },
+    [book.id],
+  );
+
+  // Page zoom follows the slider instantly; persisting is debounced to keep IndexedDB quiet.
+  const setPageZoom = useCallback(
+    (value: number) => {
+      const pageZoom = Math.round(clamp(value, PAGE_ZOOM_MIN, PAGE_ZOOM_MAX) * 100) / 100;
+      setSettings((prev) => ({ ...prev, pageZoom }));
+      cancelZoomSave();
+      zoomSaveTimer.current = window.setTimeout(() => {
+        zoomSaveTimer.current = undefined;
+        void saveReaderSettings(book.id, settingsRef.current);
+      }, 500);
+    },
+    [book.id],
+  );
+  // Leaving the book within the delay still stores the zoom.
+  useEffect(
+    () => () => {
+      if (zoomSaveTimer.current === undefined) return;
+      cancelZoomSave();
+      void saveReaderSettings(book.id, settingsRef.current);
     },
     [book.id],
   );
@@ -157,7 +190,7 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
     (target: number) => {
       const p = clamp(target, 1, pageCount);
       if (mode === 'scroll') scrollRef.current?.scrollToPage(p);
-      else if (mode === 'book') bookRef.current?.goTo(p);
+      else if (isFlipMode(mode)) bookRef.current?.goTo(p);
       else setPage(p);
     },
     [pageCount, mode],
@@ -167,13 +200,13 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
   const canNext = selfPaging ? lastVisible < pageCount : groupIndex < groups.length - 1;
 
   const next = useCallback(() => {
-    if (mode === 'book') bookRef.current?.next();
+    if (isFlipMode(mode)) bookRef.current?.next();
     else if (scrollMode) goTo(firstVisible + 1);
     else if (groupIndex < groups.length - 1) setPage(groups[groupIndex + 1]![0]!);
   }, [mode, scrollMode, goTo, firstVisible, groupIndex, groups]);
 
   const prev = useCallback(() => {
-    if (mode === 'book') bookRef.current?.prev();
+    if (isFlipMode(mode)) bookRef.current?.prev();
     else if (scrollMode) goTo(firstVisible - 1);
     else if (groupIndex > 0) setPage(groups[groupIndex - 1]![0]!);
   }, [mode, scrollMode, goTo, firstVisible, groupIndex, groups]);
@@ -203,7 +236,6 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
     return () => window.removeEventListener('keydown', onKey);
   }, [next, prev, goTo, pageCount, scrollMode, panelOpen]);
 
-  const zoomHandle = (): ZoomHandle | null => (scrollMode ? scrollRef.current : pagedRef.current);
   const activePages = useMemo(() => {
     const pages: number[] = [];
     for (let p = firstVisible; p <= lastVisible; p++) pages.push(p);
@@ -249,13 +281,18 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
           pageCount={pageCount}
           aspect={aspect}
           initialPage={page}
+          pageZoom={settings.pageZoom}
           onPageChange={onViewPage}
           onToggleUi={toggleUi}
-          onZoomChange={setZoom}
+          onZoomChange={noop}
         />
-      ) : mode === 'book' ? (
+      ) : isFlipMode(mode) ? (
         <BookView
+          key={mode}
           ref={bookRef}
+          variant={mode === 'book' ? 'book' : 'plain'}
+          coverSingle={settings.coverSingle}
+          pageZoom={settings.pageZoom}
           doc={doc}
           pageCount={pageCount}
           aspect={aspect}
@@ -266,7 +303,6 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
         />
       ) : (
         <PagedView
-          ref={pagedRef}
           doc={doc}
           mode={mode}
           pages={group}
@@ -276,7 +312,8 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
           onPrev={prev}
           onNext={next}
           onToggleUi={toggleUi}
-          onZoomChange={setZoom}
+          onZoomChange={noop}
+          pageZoom={settings.pageZoom}
         />
       )}
 
@@ -299,16 +336,13 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
         lastPage={lastVisible}
         pageCount={pageCount}
         progress={progress}
-        zoom={zoom}
-        zoomEnabled={mode !== 'book'}
+        pageZoom={settings.pageZoom}
+        onPageZoomChange={setPageZoom}
         canPrev={canPrev}
         canNext={canNext}
         onPrev={prev}
         onNext={next}
         onGoTo={goTo}
-        onZoomIn={() => zoomHandle()?.zoomBy(1.25)}
-        onZoomOut={() => zoomHandle()?.zoomBy(0.8)}
-        onZoomReset={() => zoomHandle()?.resetZoom()}
       />
 
       {!uiVisible && (
