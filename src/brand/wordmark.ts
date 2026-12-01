@@ -83,7 +83,6 @@ function translate(d: string, dx: number, dy: number): string {
 
 export const BRAND = {
   name: 'Liesl',
-  slogan: 'So good you’ll finish twice.',
   ink: '#151515',
   paper: '#ecece6',
   accent: '#f2b705',

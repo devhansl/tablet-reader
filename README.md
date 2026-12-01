@@ -1,15 +1,15 @@
 # Liesl
 
-*So good you’ll finish twice.*
+Ein Reader für PDF-Bücher, gemacht für Tablets – auf dem PC funktioniert er genauso. Liesl läuft als Web-App (PWA) im Browser, lässt sich wie eine App installieren und funktioniert danach vollständig offline. Alle Bücher und Daten bleiben lokal auf dem Gerät (IndexedDB); es gibt keine Server- oder Cloud-Komponente.
 
-Offlinefähige PDF-Reader-PWA für große Tablets (optimiert für Samsung Galaxy Tab S11 Ultra). Alle Bücher und Daten bleiben lokal im Browser (IndexedDB); es gibt keine Server- oder Cloud-Komponente.
+**Funktionen:** Bibliothek mit Sammlungen und Suche, Einzel-, Doppel- (mit Blättern), Mehrseiten- und fortlaufende Ansicht, Auto-Frame (breite Ränder automatisch entfernen), Lesezeichen mit Notizen, Volltextsuche und Inhaltsverzeichnis, Seitenfarben (Papier, Sepia, Nacht), Vorlesen mit Player, Lesestatistik mit Tagesziel, Sicherung und Wiederherstellung, Teilen aus anderen Apps (Android).
 
 **App starten:** https://devhansl.github.io/tablet-reader/
 
-## Auf dem Tablet installieren
+## Installieren (Tablet oder PC)
 
-1. https://devhansl.github.io/tablet-reader/ in Chrome öffnen.
-2. Menü (⋮) → **„Zum Startbildschirm hinzufügen“** bzw. **„App installieren“**.
+1. https://devhansl.github.io/tablet-reader/ in Chrome oder Edge öffnen.
+2. Menü (⋮) → **„Zum Startbildschirm hinzufügen“** bzw. **„App installieren“** (am PC auch über das Installieren-Symbol in der Adressleiste).
 3. Einmal online starten, bis „Die App ist jetzt auch offline verfügbar“ erscheint – danach funktioniert alles ohne Netz.
 4. Unter Einstellungen → Speicher prüfen, ob „Dauerhafter Speicher aktiv“ angezeigt wird, und regelmäßig eine Sicherung erstellen.
 

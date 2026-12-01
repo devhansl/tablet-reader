@@ -18,7 +18,7 @@ export function chromePath() {
   return found;
 }
 
-/** Galaxy Tab S11 Ultra: 2960×1848 px at device pixel ratio 2. */
+/** A large Android tablet: 2960×1848 px at device pixel ratio 2. */
 export const TABLET_LANDSCAPE = { width: 1480, height: 924, deviceScaleFactor: 2, isMobile: true, hasTouch: true, isLandscape: true };
 export const TABLET_PORTRAIT = { width: 924, height: 1480, deviceScaleFactor: 2, isMobile: true, hasTouch: true, isLandscape: false };
 const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 15; SM-X930) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';

@@ -15,7 +15,7 @@ export default defineConfig({
       manifest: {
         name: 'Liesl',
         short_name: 'Liesl',
-        description: 'So good you’ll finish twice. Lokaler, offlinefähiger PDF-Reader für Tablets.',
+        description: 'Lokaler, offlinefähiger PDF-Reader für Tablets und PC.',
         lang: 'de',
         // Relative to the manifest, so the app works at / and under a sub-path (GitHub Pages).
         start_url: '.',

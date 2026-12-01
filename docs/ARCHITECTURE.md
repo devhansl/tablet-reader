@@ -54,7 +54,7 @@
 
 - **Große PDFs:** Dateien > 8 MB werden per `PDFDataRangeTransport` direkt aus dem gespeicherten Blob in 256-KB-Blöcken gelesen (Reader, Import, Cover). Gemessen (89-MB-Scan, 150 Bildseiten): Öffnen liest 39 MB statt der ganzen Datei; Seitenwechsel rendert in ~35 ms. 1.500-Seiten-Buch: Buchmodus und Seitenübersicht öffnen in ~0,3 s, nur sichtbare Seiten/Vorschaubilder existieren als Canvas.
 - **Behobene Fehler:** Pinch-Zoom wurde nicht übernommen, wenn die Finger nacheinander abgehoben wurden (Normalfall auf echten Geräten). Der fortlaufende Modus verlor beim Drehen die Leseposition. Konsolenwarnung „No HydrateFallback“ beim direkten Öffnen eines Reader-Links.
-- **Prüfung:** Android-Tablet-Emulation (1480×924 CSS-px bei DPR 2 wie Galaxy Tab S11 Ultra, Touch, 2× CPU-Drosselung): Tippzonen, Wischen, Pinch, Pan, Doppeltipp, natives Touch-Scrollen, Buch-Wischen und Eckenziehen, Drehen in allen fünf Modi, PWA-Installierbarkeit (keine Installability-Errors).
+- **Prüfung:** Android-Tablet-Emulation (großes Tablet: 1480×924 CSS-px bei DPR 2, Touch, 2× CPU-Drosselung): Tippzonen, Wischen, Pinch, Pan, Doppeltipp, natives Touch-Scrollen, Buch-Wischen und Eckenziehen, Drehen in allen fünf Modi, PWA-Installierbarkeit (keine Installability-Errors).
 
 ## Überarbeitung nach Tablet-Test
 
@@ -98,7 +98,7 @@
 
 ## Marke „Liesl“
 
-- Name **Liesl**, Slogan *So good you’ll finish twice.* (Manifest, Titel, Einstellungen → Über).
+- Name **Liesl** (Manifest, Titel, Einstellungen → Über).
 - **Logo:** eigene monolineare Kleinbuchstaben „liesl“ als SVG-Pfade (`src/brand/wordmark.ts`), keine Schriftdatei; das l endet in einem kleinen Fuß, der i-Punkt und ein Lesefortschritts-Balken darunter tragen den Akzent. `src/brand/Logo.tsx` zeichnet es in Theme-Farben (Navigation, „Über“). `node scripts/build-icon.ts` erzeugt daraus `public/icon.svg`, die Quelle aller App-Icons – das Homescreen-Symbol ist das Logo.
 - **Standard-Theme `liesl`:** #151515 Hintergrund, #1c1c1c/#242424 Flächen, #ecece6 Text, #f2b705 nur als Akzent (Hauptknöpfe, Auswahl, Regler). Diagramm in der gedämpften Stufe #b88700 (Validator: das helle Goldgelb liegt außerhalb des Helligkeitsbands).
 - **Speichernamen:** IndexedDB `liesl`, Einstellungen `liesl.*` in `localStorage`, Sicherungen `liesl-sicherung-JJJJ-MM-TT.liesl` (Magic `LIESLBK1`). `src/storage/takeOver.ts` übernimmt beim ersten Start einmalig eine Bibliothek unter dem früheren internen Namen und löscht diese danach; das Modul kann entfernt werden, sobald alle Geräte umgestellt sind.
