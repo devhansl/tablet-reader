@@ -413,7 +413,11 @@ describe('ReaderPage', () => {
     await user.click(screen.getByRole('button', { name: 'Leseeinstellungen', hidden: true }));
     await user.click(screen.getByRole('switch', { name: 'Fortschritt in Prozent' }));
     await user.click(screen.getByRole('switch', { name: 'Lesezeit in diesem Buch' }));
+    // Visible while the settings are open (live preview), page not darkened behind the panel.
+    expect(overlay()).toHaveTextContent('%');
+    expect(screen.getByTestId('panel-backdrop').className).not.toMatch(/bg-black/);
     await user.click(screen.getByRole('radio', { name: 'Oben' }));
+    expect(overlay()).toHaveAttribute('data-vertical', 'top');
     await user.click(screen.getByRole('radio', { name: 'Rechts' }));
     fireEvent.change(screen.getByRole('slider', { name: 'Deckkraft' }), { target: { value: '0.4' } });
     fireEvent.change(screen.getByRole('slider', { name: 'Textgröße' }), { target: { value: '1.5' } });
@@ -421,8 +425,8 @@ describe('ReaderPage', () => {
     await user.keyboard('{ArrowRight}');
     const shown = overlay()!;
     expect(shown).toHaveTextContent(/5 \/ 10.*\d+ %.*1 Std\. 35 Min\./);
-    expect(shown.className).toMatch(/top-3/);
-    expect(shown.className).toMatch(/right-3/);
+    expect(shown).toHaveAttribute('data-vertical', 'top');
+    expect(shown).toHaveAttribute('data-horizontal', 'right');
     expect(shown.style.opacity).toBe('0.4');
     expect(shown.style.fontSize).toBe('1.125rem');
     // Same for all books, remembered.

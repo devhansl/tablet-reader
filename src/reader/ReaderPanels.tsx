@@ -7,7 +7,18 @@ import { BookmarkItem } from '../bookmarks/BookmarkItem';
 import { sortBookmarks } from '../bookmarks/bookmarkRepository';
 import type { InfoHorizontal, InfoItem, InfoPrefs, InfoVertical } from './infoOverlay';
 
-export function SidePanel({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function SidePanel({
+  title,
+  onClose,
+  children,
+  dim = true,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  /** Darken the page behind the panel; off where changes should be seen live. */
+  dim?: boolean;
+}) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -16,7 +27,7 @@ export function SidePanel({ title, onClose, children }: { title: string; onClose
 
   return (
     <div className="absolute inset-0 z-30 flex justify-end" data-panel>
-      <div className="absolute inset-0 bg-black/30" onClick={onClose} aria-hidden="true" />
+      <div className={`absolute inset-0 ${dim ? 'bg-black/30' : ''}`} onClick={onClose} aria-hidden="true" data-testid="panel-backdrop" />
       <section
         role="dialog"
         aria-label={title}
@@ -161,7 +172,7 @@ interface SettingsPanelProps {
 /** Per-book reader settings. */
 export function ReaderSettingsPanel({ settings, info, onInfoChange, onChange, onClose }: SettingsPanelProps) {
   return (
-    <SidePanel title="Leseeinstellungen" onClose={onClose}>
+    <SidePanel title="Leseeinstellungen" onClose={onClose} dim={false}>
       <p className="px-6 pt-5 text-sm text-muted">Die Einstellungen gelten für dieses Buch.</p>
       <div className="divide-y divide-border">
         <Row label="Seitenfarbe" hint="Papier wirkt wie mattes Buchpapier, Sepia schont die Augen, Nacht invertiert die Seiten.">

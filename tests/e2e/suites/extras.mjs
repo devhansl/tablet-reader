@@ -65,6 +65,17 @@ export default async function extras(ctx) {
     await page.evaluate(() => [...document.querySelectorAll('label')].find((l) => l.textContent.includes('Fortschritt in Prozent')).click());
   });
   await page.evaluate(() => [...document.querySelectorAll('[role="dialog"] [role="radio"]')].find((b) => b.textContent === 'Rechts').click());
+  await wait(400);
+  const live = await page.evaluate(() => {
+    const pill = document.querySelector('[data-testid="info-overlay"]').getBoundingClientRect();
+    const panel = document.querySelector('[data-panel] [role="dialog"]').getBoundingClientRect();
+    const footer = document.querySelector('footer').getBoundingClientRect();
+    const backdrop = getComputedStyle(document.querySelector('[data-testid="panel-backdrop"]')).backgroundColor;
+    return { pillRight: pill.right, panelLeft: panel.left, pillBottom: pill.bottom, footerTop: footer.top, backdrop };
+  });
+  check('info display visible next to the open settings (live)', live.pillRight <= live.panelLeft && live.pillRight > live.panelLeft - 40, JSON.stringify(live));
+  check('info display sits above the shown bottom bar', live.pillBottom <= live.footerTop, JSON.stringify(live));
+  check('page not darkened behind the reading settings', /rgba\(0, 0, 0, 0\)|transparent/.test(live.backdrop), live.backdrop);
   await page.click('button[aria-label="Leseeinstellungen schließen"]');
   await page.keyboard.press('ArrowRight');
   await wait(600);

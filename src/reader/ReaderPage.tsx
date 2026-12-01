@@ -123,6 +123,27 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
     setNotice('Display immer an wurde ausgeschaltet – es gilt wieder das Display-Timeout des Systems.');
   });
   const [info, setInfo] = useInfoPrefs();
+  // The info display moves with the toolbars and stays visible next to an open side panel,
+  // so changes in the reading settings show live.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [bars, setBars] = useState({ top: 0, bottom: 0, panel: 0 });
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const measure = () => {
+      const panelEl = root.querySelector('[data-panel] [role="dialog"]');
+      const next = {
+        top: root.querySelector('header')?.getBoundingClientRect().height ?? 0,
+        bottom: root.querySelector('footer')?.getBoundingClientRect().height ?? 0,
+        panel: panelEl ? panelEl.getBoundingClientRect().width : 0,
+      };
+      setBars((prev) => (prev.top === next.top && prev.bottom === next.bottom && prev.panel === next.panel ? prev : next));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [panel]);
   useEffect(() => {
     if (wakeLock.enabled && wakeLock.failed) setNotice('Display immer an wurde vom System abgelehnt (z. B. im Energiesparmodus).');
   }, [wakeLock.enabled, wakeLock.failed]);
@@ -300,6 +321,7 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
     if (!readAloud.speaking) setNotice(`Vorlesen ab Seite ${firstVisible} – Blättern springt mit, erneut tippen beendet.`);
     readAloud.toggle();
   };
+  const infoInsets = { top: uiVisible ? bars.top : 0, bottom: uiVisible ? bars.bottom : 0, right: panel ? bars.panel : 0 };
   const previewWidth = Math.round(Math.min(150, 200 * aspect));
 
   const bookmarks = useLiveQuery(() => db.bookmarks.where('bookId').equals(book.id).toArray(), [book.id]) ?? [];
@@ -328,6 +350,7 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
 
   return (
     <div
+      ref={rootRef}
       className="relative h-full overflow-hidden bg-bg"
       data-testid="reader"
       data-page-theme={settings.pageTheme}
@@ -419,16 +442,15 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
         </div>
       )}
 
-      {!uiVisible && (
-        <InfoOverlay
-          prefs={info}
-          page={firstVisible}
-          lastPage={lastVisible}
-          pageCount={pageCount}
-          progress={progress}
-          bookTimeMs={book.readingTimeMs + sessionMs}
-        />
-      )}
+      <InfoOverlay
+        prefs={info}
+        page={firstVisible}
+        lastPage={lastVisible}
+        pageCount={pageCount}
+        progress={progress}
+        bookTimeMs={book.readingTimeMs + sessionMs}
+        insets={infoInsets}
+      />
 
       {sleepGuard.asking && <SleepGuardPrompt secondsLeft={sleepGuard.secondsLeft} onConfirm={sleepGuard.confirm} />}
 

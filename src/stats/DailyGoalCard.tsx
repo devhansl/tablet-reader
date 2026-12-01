@@ -1,7 +1,6 @@
 import { Minus, Plus, Target } from 'lucide-react';
 import { IconButton } from '../components/ui/Button';
 import { GOAL_MAX_MIN, GOAL_STEP_MIN } from './statsPrefs';
-import { formatDuration } from './stats';
 
 interface DailyGoalCardProps {
   goalMin: number;
@@ -25,7 +24,7 @@ export function DailyGoalCard({ goalMin, todayMs, streak, onGoalChange }: DailyG
             {goalMin === 0 ? 'Kein Tagesziel' : reached ? 'Tagesziel erreicht' : 'Tagesziel'}
             {goalMin > 0 && (
               <span className="ml-2 text-muted tabular-nums">
-                {formatDuration(todayMs)} von {goalMin} Min.
+                {Math.floor(todayMs / 60_000)} Min. von {goalMin} Min.
               </span>
             )}
           </div>

@@ -138,6 +138,7 @@ describe('StatsPage', () => {
     // Daily goal: default 20 min, 30 min read today, reached today, not yesterday (only 10 min).
     const goal = screen.getByRole('region', { name: 'Tagesziel' });
     expect(goal).toHaveTextContent('Tagesziel erreicht');
+    expect(goal).toHaveTextContent('30 Min. von 20 Min.');
     expect(goal).toHaveTextContent('Ziel an 1 Tag in Folge erreicht');
     await user.click(screen.getByRole('button', { name: 'Tagesziel erhöhen' }));
     await user.click(screen.getByRole('button', { name: 'Tagesziel erhöhen' }));
