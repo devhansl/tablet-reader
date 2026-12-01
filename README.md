@@ -48,4 +48,5 @@ Architekturentscheidungen: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 | [onnxruntime-web](https://github.com/microsoft/onnxruntime) | Sprachsynthese-Laufzeit (WebAssembly) | MIT |
 | [piper-phonemize](https://github.com/rhasspy/piper-phonemize) / [piper-wasm](https://github.com/diffusion-studio/piper-wasm) | Text → Phoneme | MIT |
 | [eSpeak NG](https://github.com/espeak-ng/espeak-ng) (Sprachdaten im Phonemizer) | Aussprache-Regeln | GPL-3.0 |
-| [Piper-Stimme „Thorsten“ (de_DE, medium)](https://huggingface.co/rhasspy/piper-voices) / [Thorsten-Voice](https://github.com/thorstenMueller/Thorsten-Voice) | Natürliche deutsche Stimme | CC0 |
+| [Piper-Stimme „Thorsten“ (de_DE, high)](https://huggingface.co/rhasspy/piper-voices) / [Thorsten-Voice](https://github.com/thorstenMueller/Thorsten-Voice) | Natürliche Männerstimme | CC0 |
+| [Piper-Stimme „Lila Hokuspokus“ (de_DE, high)](https://huggingface.co/mahihossain/lila-piper-voices-de) (LibriVox-Sprecherin, gemeinfrei) | Natürliche Frauenstimme | Forschungslizenz, ohne Gewähr |

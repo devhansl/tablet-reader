@@ -1,16 +1,30 @@
-import { voiceUrls } from './voiceFiles';
+import { runtimeUrls, voiceUrls } from './voiceFiles';
 
-/** Speech output used by "Vorlesen". */
+export type PlayResult = 'ended' | 'stopped' | 'failed';
+
+/** Speech output used by "Vorlesen"; text is spoken in chunks of about a sentence. */
 export interface Speaker {
-  /** Speaks one chunk; resolves true when it was spoken to the end, false if it failed. */
-  speak(text: string): Promise<boolean>;
-  /** Start preparing a chunk that will be spoken next (avoids pauses). */
-  prepare?(text: string): void;
-  /** Stop at once and forget anything prepared. */
-  cancel(): void;
-  /** Longest piece of text spoken at once (shorter pieces start sooner). */
-  maxChunk?: number;
+  /** Longest piece of text spoken at once. */
+  maxChunk: number;
+  /** Longest first piece of a page (shorter = sound starts sooner). */
+  firstChunk?: number;
+  /** Seconds a chunk lasts: exact once its audio exists, otherwise estimated. */
+  duration(text: string): number;
+  /** Start preparing a chunk that will be spoken soon (avoids pauses). */
+  prepare(text: string): void;
+  /** Speaks a chunk from `offset` seconds on. */
+  play(text: string, offset: number): Promise<PlayResult>;
+  /** Seconds of the current chunk that have been spoken (start offset included). */
+  position(): number;
+  /** Stops at once; a running play() resolves 'stopped'. */
+  stop(): void;
+  /** Frees prepared audio. */
+  release(): void;
 }
+
+/** Rough speaking speed of German voices at normal tempo. */
+const CHARS_PER_SECOND = 14;
+const estimate = (text: string, rate: number) => Math.max(0.6, text.length / (CHARS_PER_SECOND * rate));
 
 // ---------------------------------------------------------------- system voice
 
@@ -23,28 +37,55 @@ export function systemVoiceSupported(): boolean {
   return typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
 }
 
-/** The device's speech output (Android: Google / Samsung voices). */
+/** The device's speech output. A start offset begins at the matching word. */
 export function systemSpeaker(rate = 1): Speaker {
+  let startedAt = 0;
+  let startOffset = 0;
+  let current = '';
+  let finish: ((r: PlayResult) => void) | null = null;
   return {
-    speak(text) {
+    maxChunk: 240,
+    duration: (text) => estimate(text, rate),
+    prepare: () => {},
+    play(text, offset) {
       return new Promise((resolve) => {
-        const utterance = new SpeechSynthesisUtterance(text);
+        const length = estimate(text, rate);
+        let from = Math.round((Math.min(offset, length) / length) * text.length);
+        if (from > 0) from = Math.max(0, text.lastIndexOf(' ', from) + 1);
+        startOffset = (from / text.length) * length;
+        current = text;
+        const rest = text.slice(from);
+        if (!rest.trim()) return resolve('ended');
+        const utterance = new SpeechSynthesisUtterance(rest);
         utterance.lang = 'de-DE';
         utterance.rate = rate;
         const voice = germanVoice();
         if (voice) utterance.voice = voice;
-        utterance.onend = () => resolve(true);
-        utterance.onerror = (e) => resolve(e.error === 'interrupted' || e.error === 'canceled');
+        finish = resolve;
+        utterance.onend = () => {
+          finish = null;
+          resolve('ended');
+        };
+        utterance.onerror = (e) => {
+          finish = null;
+          resolve(e.error === 'interrupted' || e.error === 'canceled' ? 'stopped' : 'failed');
+        };
+        startedAt = performance.now();
         window.speechSynthesis.speak(utterance);
       });
     },
-    cancel() {
+    position: () => Math.min(estimate(current, rate), startOffset + (performance.now() - startedAt) / 1000),
+    stop() {
+      const done = finish;
+      finish = null;
       window.speechSynthesis.cancel();
+      done?.('stopped');
     },
+    release: () => {},
   };
 }
 
-// ---------------------------------------------------------------- natural voice
+// ---------------------------------------------------------------- natural voices (Piper)
 
 interface Audio {
   pcm: Float32Array;
@@ -52,18 +93,18 @@ interface Audio {
 }
 
 let worker: Worker | null = null;
-let ready: Promise<void> | null = null;
+let ready: Promise<number> | null = null;
 let nextId = 1;
 const pending = new Map<number, { resolve: (a: Audio) => void; reject: (e: Error) => void }>();
 
-/** The synthesis worker, started once and kept for the session (loading takes about a second). */
-function startWorker(): Promise<void> {
+/** The synthesis worker, started once per session. Resolves with the number of cores used. */
+function startWorker(): Promise<number> {
   if (ready) return ready;
-  ready = new Promise<void>((resolve, reject) => {
+  ready = new Promise<number>((resolve, reject) => {
     worker = new Worker(`${import.meta.env.BASE_URL}tts-worker.js`);
     worker.onmessage = (e: MessageEvent) => {
-      const msg = e.data as { type: string; id?: number; pcm?: Float32Array; sampleRate?: number; message?: string };
-      if (msg.type === 'ready') resolve();
+      const msg = e.data as { type: string; id?: number; pcm?: Float32Array; sampleRate?: number; message?: string; threads?: number };
+      if (msg.type === 'ready') resolve(msg.threads ?? 1);
       else if (msg.type === 'audio' && msg.id) {
         pending.get(msg.id)?.resolve({ pcm: msg.pcm!, sampleRate: msg.sampleRate! });
         pending.delete(msg.id);
@@ -75,7 +116,7 @@ function startWorker(): Promise<void> {
         } else reject(error);
       }
     };
-    worker.postMessage({ type: 'init', files: voiceUrls() });
+    worker.postMessage({ type: 'init', runtime: runtimeUrls() });
   });
   ready.catch(() => {
     worker?.terminate();
@@ -85,85 +126,133 @@ function startWorker(): Promise<void> {
   return ready;
 }
 
-function synthesize(text: string, lengthScale: number): Promise<Audio> {
+function synthesize(voiceId: string, text: string, lengthScale: number, jobs?: Set<number>): Promise<Audio> {
   return startWorker().then(
     () =>
       new Promise<Audio>((resolve, reject) => {
         const id = nextId++;
-        pending.set(id, { resolve, reject });
-        worker!.postMessage({ type: 'speak', id, text, lengthScale });
+        jobs?.add(id);
+        const done = () => jobs?.delete(id);
+        pending.set(id, {
+          resolve: (a) => {
+            done();
+            resolve(a);
+          },
+          reject: (e) => {
+            done();
+            reject(e);
+          },
+        });
+        const { model, config } = voiceUrls(voiceId);
+        worker!.postMessage({ type: 'speak', id, voice: { id: voiceId, model, config }, text, lengthScale });
       }),
   );
 }
 
-/** Loads the natural voice in the background, so the first sentence starts sooner. */
-export function warmUpNaturalVoice(): Promise<void> {
-  return startWorker();
+/** Loads the speech engine (and a voice) in the background, so the first sentence starts sooner. */
+export function warmUpNaturalVoice(voiceId?: string): Promise<number> {
+  return startWorker().then((threads) => {
+    if (voiceId) {
+      const { model, config } = voiceUrls(voiceId);
+      worker?.postMessage({ type: 'prepare', voice: { id: voiceId, model, config } });
+    }
+    return threads;
+  });
 }
 
-/** Natural voice "Thorsten" (Piper, offline). `rate` 1 = normal speed. */
-export function naturalSpeaker(rate = 1): Speaker {
+/** Prepared chunks kept for seeking back and forth. */
+const KEEP_AUDIO = 8;
+
+/** A Piper voice (offline). `rate` 1 = normal speed. */
+export function naturalSpeaker(voiceId: string, rate = 1): Speaker {
   const lengthScale = 1 / rate;
   let context: AudioContext | null = null;
   let source: AudioBufferSourceNode | null = null;
-  let finish: ((spoken: boolean) => void) | null = null;
-  let prepared = new Map<string, Promise<Audio>>();
+  let startedAt = 0;
+  let startOffset = 0;
+  let finish: ((r: PlayResult) => void) | null = null;
+  const audio = new Map<string, Promise<Audio>>();
+  /** Synthesis jobs of this speaker still queued in the worker. */
+  const jobs = new Set<number>();
+  const known = new Map<string, number>();
 
   const audioFor = (text: string) => {
-    let audio = prepared.get(text);
-    if (!audio) {
-      audio = synthesize(text, lengthScale);
-      prepared.set(text, audio);
+    let entry = audio.get(text);
+    if (!entry) {
+      entry = synthesize(voiceId, text, lengthScale, jobs);
+      entry.then((a) => known.set(text, a.pcm.length / a.sampleRate)).catch(() => audio.delete(text));
+      audio.set(text, entry);
+      while (audio.size > KEEP_AUDIO) audio.delete(audio.keys().next().value!);
+    } else {
+      // Most recently used last.
+      audio.delete(text);
+      audio.set(text, entry);
     }
-    return audio;
+    return entry;
+  };
+
+  const stopSource = () => {
+    const node = source;
+    source = null;
+    try {
+      node?.stop();
+    } catch {
+      // already stopped
+    }
   };
 
   return {
-    // About one sentence: the first sound comes quickly, the next sentence is ready in time.
-    maxChunk: 130,
+    // About one sentence: the next sentence is ready in time. The first chunk of a page is
+    // shorter, so reading starts (and continues after a page turn) quickly.
+    maxChunk: 100,
+    firstChunk: 60,
+    duration: (text) => known.get(text) ?? estimate(text, rate),
     prepare(text) {
       void audioFor(text).catch(() => {});
     },
-    async speak(text) {
-      let audio: Audio;
+    async play(text, offset) {
+      let a: Audio;
       try {
-        audio = await audioFor(text);
+        a = await audioFor(text);
       } catch {
-        return false;
-      } finally {
-        prepared.delete(text);
+        return 'failed';
       }
-      if (audio.pcm.length === 0) return true;
+      if (a.pcm.length === 0) return 'ended';
       context ??= new AudioContext();
       if (context.state === 'suspended') await context.resume();
-      const buffer = context.createBuffer(1, audio.pcm.length, audio.sampleRate);
-      buffer.copyToChannel(audio.pcm as Float32Array<ArrayBuffer>, 0);
-      return new Promise<boolean>((resolve) => {
+      const buffer = context.createBuffer(1, a.pcm.length, a.sampleRate);
+      buffer.copyToChannel(a.pcm as Float32Array<ArrayBuffer>, 0);
+      const from = Math.max(0, Math.min(offset, buffer.duration - 0.05));
+      stopSource();
+      return new Promise<PlayResult>((resolve) => {
         const node = context!.createBufferSource();
         node.buffer = buffer;
         node.connect(context!.destination);
         finish = resolve;
         node.onended = () => {
-          if (source === node) source = null;
+          if (source !== node) return; // stopped or replaced: stop() has resolved already
+          source = null;
           finish = null;
-          resolve(true);
+          resolve('ended');
         };
         source = node;
-        node.start();
+        startOffset = from;
+        startedAt = context!.currentTime;
+        node.start(0, from);
       });
     },
-    cancel() {
-      prepared = new Map();
-      const node = source;
-      source = null;
-      // A cancelled chunk counts as handled (the caller has moved on).
-      finish?.(true);
+    position: () => (context && source ? startOffset + (context.currentTime - startedAt) : startOffset),
+    stop() {
+      const done = finish;
       finish = null;
-      try {
-        node?.stop();
-      } catch {
-        // already stopped
-      }
+      stopSource();
+      done?.('stopped');
+    },
+    release() {
+      audio.clear();
+      // Reading ended: queued sentences would only delay the next start.
+      if (jobs.size && worker) worker.postMessage({ type: 'cancel', ids: [...jobs] });
+      jobs.clear();
     },
   };
 }

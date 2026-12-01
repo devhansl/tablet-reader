@@ -1,20 +1,27 @@
 import { useCallback, useState } from 'react';
+import { VOICES } from './catalog';
 
-export type VoiceEngine = 'natural' | 'system';
+/** A voice id from the catalogue, or the device's own speech output. */
+export type VoiceChoice = string | 'system';
 
 export interface VoicePrefs {
-  engine: VoiceEngine;
+  voice: VoiceChoice;
   /** Speaking speed, 1 = normal. */
   rate: number;
 }
 
 const KEY = 'liesl.voice';
-export const DEFAULT_VOICE_PREFS: VoicePrefs = { engine: 'natural', rate: 1 };
+export const DEFAULT_VOICE_PREFS: VoicePrefs = { voice: VOICES[0]!.id, rate: 1 };
 
 export function loadVoicePrefs(): VoicePrefs {
   try {
     const raw = localStorage.getItem(KEY);
-    return raw ? { ...DEFAULT_VOICE_PREFS, ...(JSON.parse(raw) as Partial<VoicePrefs>) } : DEFAULT_VOICE_PREFS;
+    if (!raw) return DEFAULT_VOICE_PREFS;
+    const stored = JSON.parse(raw) as Partial<VoicePrefs> & { engine?: string };
+    // Earlier versions stored only "natural" or "system".
+    const voice = stored.voice ?? (stored.engine === 'system' ? 'system' : DEFAULT_VOICE_PREFS.voice);
+    const known = voice === 'system' || VOICES.some((v) => v.id === voice);
+    return { voice: known ? voice : DEFAULT_VOICE_PREFS.voice, rate: typeof stored.rate === 'number' ? stored.rate : 1 };
   } catch {
     return DEFAULT_VOICE_PREFS;
   }

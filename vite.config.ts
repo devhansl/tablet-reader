@@ -24,7 +24,7 @@ export default defineConfig({
         orientation: 'any',
         background_color: '#151515',
         theme_color: '#151515',
-        // PDFs can be sent to Liesl from other apps via the Android share menu (public/share-target.js).
+        // PDFs can be sent to Liesl from other apps via the Android share menu (public/sw-extensions.js).
         share_target: {
           action: './teilen',
           method: 'POST',
@@ -37,16 +37,19 @@ export default defineConfig({
         // so every PDF renders fully offline.
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,woff2,bcmap,pfb,ttf,wasm,icc}'],
         // The natural voice (~95 MB) is downloaded only on request, into its own cache.
-        globIgnores: ['tts/**'],
+        globIgnores: ['tts/**', 'voice-samples/**'],
         navigateFallback: 'index.html',
         // PDF.js worker is large; allow precaching it.
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         cleanupOutdatedCaches: true,
-        importScripts: ['share-target.js'],
+        // Share target and cross-origin isolation (see the file).
+        importScripts: ['sw-extensions.js'],
       },
       devOptions: { enabled: false },
     }),
   ],
+  // Dev server: cross-origin isolated like the installed app (there via public/sw-extensions.js).
+  server: { headers: { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' } },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],

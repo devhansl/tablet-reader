@@ -16,7 +16,8 @@ import { InfoOverlay, useInfoPrefs } from './infoOverlay';
 import { SleepGuardPrompt } from './SleepGuardPrompt';
 import { useReadAloud } from './readAloud';
 import { naturalSpeaker, systemSpeaker, systemVoiceSupported, warmUpNaturalVoice } from '../tts/speakers';
-import { voiceInstalled } from '../tts/voiceFiles';
+import { findVoice, installedVoices } from '../tts/voiceFiles';
+import { PLAYER_HEIGHT, ReadAloudPlayer } from './ReadAloudPlayer';
 import { useVoicePrefs } from '../tts/voicePrefs';
 import { PageCanvas } from './PageCanvas';
 import { attachDetectionStore } from './contentBox';
@@ -321,22 +322,34 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
   const sessionMs = useReadingTracker(book.id, activePages);
   const [voice, setVoice] = useVoicePrefs();
   const getSpeaker = useCallback(async () => {
-    if (voice.engine === 'natural') {
-      if (await voiceInstalled()) {
-        await warmUpNaturalVoice();
-        return naturalSpeaker(voice.rate);
+    if (voice.voice !== 'system') {
+      if ((await installedVoices()).includes(voice.voice)) {
+        await warmUpNaturalVoice(voice.voice);
+        return naturalSpeaker(voice.voice, voice.rate);
       }
       if (!systemVoiceSupported()) throw new Error('no voice');
-      setNotice('Die natürliche Stimme ist noch nicht geladen (Leseeinstellungen → Vorlesen). Bis dahin liest die Systemstimme.');
+      setNotice(`Die Stimme „${findVoice(voice.voice)?.name ?? ''}“ ist noch nicht geladen (Leseeinstellungen → Vorlesen). Bis dahin liest die Systemstimme.`);
     }
     return systemSpeaker(voice.rate);
-  }, [voice.engine, voice.rate]);
+  }, [voice.voice, voice.rate]);
+  // A natural voice in use is loaded shortly after opening a book, so reading aloud starts quickly.
+  useEffect(() => {
+    if (voice.voice === 'system') return;
+    const timer = window.setTimeout(() => {
+      void installedVoices().then((ids) => {
+        if (ids.includes(voice.voice)) warmUpNaturalVoice(voice.voice).catch(() => {});
+      });
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [voice.voice]);
   const readAloud = useReadAloud({ doc, pageCount, firstVisible, lastVisible, goTo, onMessage: setNotice, getSpeaker });
   const toggleReadAloud = () => {
-    if (!readAloud.speaking) setNotice(`Vorlesen ab Seite ${firstVisible} – Blättern springt mit, erneut tippen beendet.`);
+    if (!readAloud.speaking) setNotice(`Vorlesen ab Seite ${firstVisible} – Blättern springt mit.`);
     readAloud.toggle();
   };
-  const infoInsets = { top: uiVisible ? bars.top : 0, bottom: uiVisible ? bars.bottom : 0, right: panel ? bars.panel : 0 };
+  const barBottom = uiVisible ? bars.bottom : 0;
+  // The info display sits above the read-aloud player while it is shown.
+  const infoInsets = { top: uiVisible ? bars.top : 0, bottom: barBottom + (readAloud.speaking ? PLAYER_HEIGHT : 0), right: panel ? bars.panel : 0 };
   const previewWidth = Math.round(Math.min(150, 200 * aspect));
 
   const bookmarks = useLiveQuery(() => db.bookmarks.where('bookId').equals(book.id).toArray(), [book.id]) ?? [];
@@ -455,6 +468,19 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
           <Info size={18} className="shrink-0 text-accent" aria-hidden="true" />
           {notice}
         </div>
+      )}
+
+      {readAloud.speaking && (
+        <ReadAloudPlayer
+          progress={readAloud.progress}
+          bottom={barBottom}
+          right={panel ? bars.panel : 0}
+          onPause={readAloud.pause}
+          onResume={readAloud.resume}
+          onSkip={readAloud.skip}
+          onSeek={readAloud.seek}
+          onStop={readAloud.stop}
+        />
       )}
 
       <InfoOverlay

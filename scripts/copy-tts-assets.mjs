@@ -1,26 +1,24 @@
-// Provides the natural voice (Piper TTS) under public/tts/, served by the app itself so
-// reading aloud never depends on a CDN and works fully offline once downloaded in the app:
+// Provides reading aloud (Piper TTS) under public/tts/, served by the app itself so it never
+// depends on a CDN and works fully offline once downloaded in the app:
 //   ort/    onnxruntime-web (MIT): neural network runtime as WebAssembly
-//   piper/  piper-phonemize (MIT) with eSpeak NG data: text → phonemes
-//   voices/ Thorsten (de_DE, medium, CC0) – fetched once at build time, checksum-verified
-import { cpSync, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+//   piper/  piper-phonemize (MIT) with eSpeak NG data (GPL-3.0): text → phonemes
+//   voices/ the voices of src/tts/catalog.ts – fetched once at build time (pinned revision,
+//           checksum-verified) and stored in parts below GitHub Pages' 100 MB file limit
+import { cpSync, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { PART_BYTES, partCount, VOICES } from '../src/tts/catalog.ts';
 
-const target = join(process.cwd(), 'public', 'tts');
-const ortDist = join(process.cwd(), 'node_modules', 'onnxruntime-web', 'dist');
-const piperBuild = join(process.cwd(), 'node_modules', '@diffusionstudio', 'piper-wasm', 'build');
+const root = process.cwd();
+const target = join(root, 'public', 'tts');
+const cacheDir = join(root, 'node_modules', '.cache', 'liesl-voices');
+const ortDist = join(root, 'node_modules', 'onnxruntime-web', 'dist');
+const piperBuild = join(root, 'node_modules', '@diffusionstudio', 'piper-wasm', 'build');
 
-const VOICE_SOURCE = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/medium';
-export const VOICE = {
-  id: 'de_DE-thorsten-medium',
-  files: {
-    'de_DE-thorsten-medium.onnx': 'fd270eb3d1ebf91d763f8a0f949b1b1bebdfefaea18c3aaf8577dd34536e064f',
-    'de_DE-thorsten-medium.onnx.json': null,
-  },
-};
+// Always rebuilt from scratch: nothing else (old voices, experiments) may end up in a deploy.
+rmSync(target, { recursive: true, force: true });
 
 function copy(from, to) {
   mkdirSync(dirname(to), { recursive: true });
@@ -32,19 +30,30 @@ for (const name of ['piper_phonemize.js', 'piper_phonemize.wasm', 'piper_phonemi
 
 const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 
-for (const [name, hash] of Object.entries(VOICE.files)) {
-  const file = join(target, 'voices', name);
-  if (existsSync(file) && (!hash || sha256(file) === hash)) continue;
+async function download(url, file, hash) {
+  if (existsSync(file) && (!hash || sha256(file) === hash)) return;
   mkdirSync(dirname(file), { recursive: true });
-  console.log(`Lade Stimme ${name} …`);
-  const res = await fetch(`${VOICE_SOURCE}/${name}`);
-  if (!res.ok || !res.body) throw new Error(`Download fehlgeschlagen: ${name} (${res.status})`);
+  console.log(`Lade ${url.split('/').pop()} …`);
+  const res = await fetch(url);
+  if (!res.ok || !res.body) throw new Error(`Download fehlgeschlagen: ${url} (${res.status})`);
   const partial = `${file}.part`;
   await pipeline(Readable.fromWeb(res.body), createWriteStream(partial));
   if (hash && sha256(partial) !== hash) {
     rmSync(partial);
-    throw new Error(`Prüfsumme stimmt nicht: ${name}`);
+    throw new Error(`Prüfsumme stimmt nicht: ${url}`);
   }
   renameSync(partial, file);
 }
-console.log('TTS assets ready in public/tts');
+
+const voicesDir = join(target, 'voices');
+mkdirSync(voicesDir, { recursive: true });
+for (const voice of VOICES) {
+  // Downloads are kept in node_modules/.cache, so rebuilding needs no network.
+  const model = join(cacheDir, `${voice.id}.onnx`);
+  await download(voice.source, model, voice.sha256);
+  await download(`${voice.source}.json`, `${model}.json`, null);
+  cpSync(`${model}.json`, join(voicesDir, `${voice.id}.onnx.json`));
+  const data = readFileSync(model);
+  for (let i = 0; i < partCount(voice); i++) writeFileSync(join(voicesDir, `${voice.id}.onnx.part${i}`), data.subarray(i * PART_BYTES, (i + 1) * PART_BYTES));
+}
+console.log(`TTS assets ready in public/tts (${readdirSync(voicesDir).length} voice files)`);

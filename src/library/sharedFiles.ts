@@ -1,4 +1,4 @@
-/** Must match public/share-target.js. */
+/** Must match public/sw-extensions.js. */
 export const SHARE_CACHE = 'liesl-shared';
 
 let pending: Promise<File[]> | null = null;

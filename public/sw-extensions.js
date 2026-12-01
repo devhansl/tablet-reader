@@ -30,3 +30,29 @@ self.addEventListener('fetch', (event) => {
     })(),
   );
 });
+
+// Cross-origin isolation: the app page is delivered with COOP/COEP headers, which lets the
+// speech synthesis use several processor cores (SharedArrayBuffer). GitHub Pages cannot set
+// headers itself. Everything the app loads comes from its own origin, so nothing is blocked.
+// The first visit runs without isolation (single core) until the service worker takes over.
+self.addEventListener('fetch', (event) => {
+  if (event.request.mode !== 'navigate' || event.request.method !== 'GET') return;
+  event.respondWith(
+    (async () => {
+      const shell = new URL('index.html', self.registration.scope).href;
+      let response = await caches.match(shell, { ignoreSearch: true });
+      if (!response) {
+        try {
+          response = await fetch(event.request);
+        } catch {
+          return Response.error();
+        }
+      }
+      const headers = new Headers(response.headers);
+      headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+      headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
+      // Deep links on GitHub Pages come back as 404 with the app inside (404.html).
+      return new Response(response.body, { status: response.status === 404 ? 200 : response.status, statusText: 'OK', headers });
+    })(),
+  );
+});
