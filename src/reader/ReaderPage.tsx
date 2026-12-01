@@ -1,0 +1,355 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { AlertCircle, Loader2 } from 'lucide-react';
+import { db } from '../db/db';
+import type { Book, ReaderSettings } from '../db/types';
+import { saveReaderSettings, saveReadingPosition } from '../library/bookRepository';
+import { addBookmark, toggleBookmark } from '../bookmarks/bookmarkRepository';
+import { useReadingTracker } from '../stats/useReadingTracker';
+import type { PDFDocumentProxy } from '../pdf/pdfjs';
+import { buildGroups, clamp, FLIP_DURATION, groupIndexOf, isSelfPaging, progressFor, resolveSettings } from './layout';
+import { useFullscreen, usePdfDocument } from './hooks';
+import { PagedView, type ZoomHandle } from './PagedView';
+import { ScrollView, type ScrollHandle } from './ScrollView';
+import { BookView, type BookHandle } from './BookView';
+import { PageOverview } from './PageOverview';
+import { ReaderBottomBar, ReaderTopBar } from './ReaderToolbars';
+import { BookmarksPanel, ReaderSettingsPanel } from './ReaderPanels';
+
+const SAVE_DELAY = 600;
+
+type Panel = 'overview' | 'bookmarks' | 'settings' | null;
+
+function CenterMessage({ children }: { children: React.ReactNode }) {
+  return <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center text-muted">{children}</div>;
+}
+
+export function ReaderPage() {
+  const { bookId = '' } = useParams();
+  const [book, setBook] = useState<Book | null | undefined>(undefined);
+  // Deep link to a page (e.g. from the bookmark overview): read once, then drop it from the URL.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [startPage] = useState(() => Number.parseInt(searchParams.get('seite') ?? '', 10) || null);
+  useEffect(() => {
+    if (searchParams.has('seite')) setSearchParams({}, { replace: true });
+  }, [searchParams, setSearchParams]);
+
+  useEffect(() => {
+    let active = true;
+    void db.books.get(bookId).then((b) => active && setBook(b ?? null));
+    return () => {
+      active = false;
+    };
+  }, [bookId]);
+
+  if (book === undefined) return <CenterMessage>{null}</CenterMessage>;
+  if (book === null)
+    return (
+      <CenterMessage>
+        <AlertCircle size={32} aria-hidden="true" />
+        <p>Dieses Buch existiert nicht mehr.</p>
+        <Link to="/" className="text-accent underline">
+          Zur Bibliothek
+        </Link>
+      </CenterMessage>
+    );
+  return <ReaderLoader key={book.id} book={book} startPage={startPage} />;
+}
+
+function ReaderLoader({ book, startPage }: { book: Book; startPage: number | null }) {
+  const pdf = usePdfDocument(book.id);
+  if (pdf.status === 'loading')
+    return (
+      <CenterMessage>
+        <Loader2 size={32} className="animate-spin" aria-hidden="true" />
+        <p>{book.title} wird geöffnet …</p>
+      </CenterMessage>
+    );
+  if (pdf.status === 'error')
+    return (
+      <CenterMessage>
+        <AlertCircle size={32} aria-hidden="true" />
+        <p>{pdf.message}</p>
+        <Link to="/" className="text-accent underline">
+          Zur Bibliothek
+        </Link>
+      </CenterMessage>
+    );
+  return <ReaderSession book={book} doc={pdf.doc} startPage={startPage} />;
+}
+
+function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentProxy; startPage: number | null }) {
+  const pageCount = doc.numPages;
+  const aspect = book.pageAspect > 0 ? book.pageAspect : 0.707;
+  const [settings, setSettings] = useState<ReaderSettings>(() => resolveSettings(book.reader, window.innerWidth > window.innerHeight));
+  const [page, setPage] = useState(() => clamp(startPage ?? book.currentPage, 1, pageCount));
+  const [viewLast, setViewLast] = useState(page);
+  const [uiVisible, setUiVisible] = useState(true);
+  const [panel, setPanel] = useState<Panel>(null);
+  const panelOpen = panel !== null;
+  const [zoom, setZoom] = useState(1);
+  const fullscreen = useFullscreen();
+  const pagedRef = useRef<ZoomHandle>(null);
+  const scrollRef = useRef<ScrollHandle>(null);
+  const bookRef = useRef<BookHandle>(null);
+
+  const mode = settings.mode;
+  const scrollMode = mode === 'scroll';
+  const selfPaging = isSelfPaging(mode);
+  const groups = useMemo(
+    () => (selfPaging ? [] : buildGroups(pageCount, mode, settings)),
+    [selfPaging, pageCount, mode, settings],
+  );
+  const groupIndex = selfPaging ? 0 : groupIndexOf(groups, page);
+  const group = groups[groupIndex] ?? [page];
+  const firstVisible = selfPaging ? page : (group[0] ?? 1);
+  const lastVisible = selfPaging ? Math.max(viewLast, page) : (group[group.length - 1] ?? firstVisible);
+  const progress = progressFor(lastVisible, pageCount);
+
+  // Persist the reading position (debounced, flushed on leave).
+  const pendingSave = useRef<(() => Promise<void>) | null>(null);
+  useEffect(() => {
+    const save = () => saveReadingPosition(book.id, firstVisible, lastVisible, pageCount);
+    pendingSave.current = save;
+    const timer = window.setTimeout(() => {
+      pendingSave.current = null;
+      void save();
+    }, SAVE_DELAY);
+    return () => window.clearTimeout(timer);
+  }, [book.id, firstVisible, lastVisible, pageCount]);
+
+  useEffect(() => {
+    const flush = () => {
+      const save = pendingSave.current;
+      pendingSave.current = null;
+      if (save) void save();
+    };
+    const onVisibility = () => document.visibilityState === 'hidden' && flush();
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+  }, []);
+
+  // The orientation-based default is fixed on first open, so the book keeps its mode after rotating.
+  useEffect(() => {
+    if (!book.reader?.mode) void saveReaderSettings(book.id, settings);
+    // Only once per opened book.
+  }, [book.id]);
+
+  const updateSettings = useCallback(
+    (patch: Partial<ReaderSettings>) => {
+      setSettings((prev) => {
+        const next = { ...prev, ...patch };
+        void saveReaderSettings(book.id, next);
+        return next;
+      });
+      setZoom(1);
+    },
+    [book.id],
+  );
+
+  const goTo = useCallback(
+    (target: number) => {
+      const p = clamp(target, 1, pageCount);
+      if (mode === 'scroll') scrollRef.current?.scrollToPage(p);
+      else if (mode === 'book') bookRef.current?.goTo(p);
+      else setPage(p);
+    },
+    [pageCount, mode],
+  );
+
+  const canPrev = selfPaging ? firstVisible > 1 : groupIndex > 0;
+  const canNext = selfPaging ? lastVisible < pageCount : groupIndex < groups.length - 1;
+
+  const next = useCallback(() => {
+    if (mode === 'book') bookRef.current?.next();
+    else if (scrollMode) goTo(firstVisible + 1);
+    else if (groupIndex < groups.length - 1) setPage(groups[groupIndex + 1]![0]!);
+  }, [mode, scrollMode, goTo, firstVisible, groupIndex, groups]);
+
+  const prev = useCallback(() => {
+    if (mode === 'book') bookRef.current?.prev();
+    else if (scrollMode) goTo(firstVisible - 1);
+    else if (groupIndex > 0) setPage(groups[groupIndex - 1]![0]!);
+  }, [mode, scrollMode, goTo, firstVisible, groupIndex, groups]);
+
+  const closePanel = useCallback(() => setPanel(null), []);
+  const toggleUi = useCallback(() => setUiVisible((v) => !v), []);
+  const onViewPage = useCallback((current: number, last: number) => {
+    setPage(current);
+    setViewLast(last);
+  }, []);
+
+  // Keyboard navigation (paged modes; scroll mode keeps native keys).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (panelOpen || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (scrollMode) return;
+      if (['ArrowRight', 'PageDown', ' '].includes(e.key)) {
+        e.preventDefault();
+        next();
+      } else if (['ArrowLeft', 'PageUp'].includes(e.key)) {
+        e.preventDefault();
+        prev();
+      } else if (e.key === 'Home') goTo(1);
+      else if (e.key === 'End') goTo(pageCount);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [next, prev, goTo, pageCount, scrollMode, panelOpen]);
+
+  const zoomHandle = (): ZoomHandle | null => (scrollMode ? scrollRef.current : pagedRef.current);
+  const activePages = useMemo(() => {
+    const pages: number[] = [];
+    for (let p = firstVisible; p <= lastVisible; p++) pages.push(p);
+    return pages;
+  }, [firstVisible, lastVisible]);
+
+  useReadingTracker(book.id, activePages);
+
+  const bookmarks = useLiveQuery(() => db.bookmarks.where('bookId').equals(book.id).toArray(), [book.id]) ?? [];
+  const bookmarked = bookmarks.some((b) => activePages.includes(b.page));
+  const onToggleBookmark = () => void toggleBookmark(book.id, firstVisible, activePages);
+
+  // Auto-hide the toolbars when the page changes, unless the last input was on a toolbar or panel.
+  const lastInputOnToolbar = useRef(false);
+  useEffect(() => {
+    const onInput = (e: Event) => {
+      lastInputOnToolbar.current = e.target instanceof Element && e.target.closest('header, footer, [data-panel], [role="dialog"]') !== null;
+    };
+    window.addEventListener('pointerdown', onInput, true);
+    window.addEventListener('keydown', onInput, true);
+    return () => {
+      window.removeEventListener('pointerdown', onInput, true);
+      window.removeEventListener('keydown', onInput, true);
+    };
+  }, []);
+  const previousPage = useRef(firstVisible);
+  useEffect(() => {
+    if (previousPage.current === firstVisible) return;
+    previousPage.current = firstVisible;
+    if (settings.autoHideUi && !lastInputOnToolbar.current) setUiVisible(false);
+  }, [firstVisible, settings.autoHideUi]);
+
+  return (
+    <div
+      className="relative h-full overflow-hidden bg-bg"
+      data-testid="reader"
+      data-page-theme={settings.pageTheme}
+    >
+      {scrollMode ? (
+        <ScrollView
+          ref={scrollRef}
+          doc={doc}
+          pageCount={pageCount}
+          aspect={aspect}
+          initialPage={page}
+          onPageChange={onViewPage}
+          onToggleUi={toggleUi}
+          onZoomChange={setZoom}
+        />
+      ) : mode === 'book' ? (
+        <BookView
+          ref={bookRef}
+          doc={doc}
+          pageCount={pageCount}
+          aspect={aspect}
+          initialPage={page}
+          flipTime={FLIP_DURATION[settings.flipSpeed]}
+          onPageChange={onViewPage}
+          onToggleUi={toggleUi}
+        />
+      ) : (
+        <PagedView
+          ref={pagedRef}
+          doc={doc}
+          mode={mode}
+          pages={group}
+          aspect={aspect}
+          canPrev={canPrev}
+          canNext={canNext}
+          onPrev={prev}
+          onNext={next}
+          onToggleUi={toggleUi}
+          onZoomChange={setZoom}
+        />
+      )}
+
+      <ReaderTopBar
+        visible={uiVisible}
+        title={book.title}
+        author={book.author}
+        settings={settings}
+        onSettingsChange={updateSettings}
+        bookmarked={bookmarked}
+        onToggleBookmark={onToggleBookmark}
+        onOpenBookmarks={() => setPanel('bookmarks')}
+        onOpenOverview={() => setPanel('overview')}
+        onOpenSettings={() => setPanel('settings')}
+        fullscreen={fullscreen}
+      />
+      <ReaderBottomBar
+        visible={uiVisible}
+        firstPage={firstVisible}
+        lastPage={lastVisible}
+        pageCount={pageCount}
+        progress={progress}
+        zoom={zoom}
+        zoomEnabled={mode !== 'book'}
+        canPrev={canPrev}
+        canNext={canNext}
+        onPrev={prev}
+        onNext={next}
+        onGoTo={goTo}
+        onZoomIn={() => zoomHandle()?.zoomBy(1.25)}
+        onZoomOut={() => zoomHandle()?.zoomBy(0.8)}
+        onZoomReset={() => zoomHandle()?.resetZoom()}
+      />
+
+      {!uiVisible && (
+        <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-black/45 px-3 py-1 text-xs text-white tabular-nums">
+          {firstVisible} / {pageCount}
+        </div>
+      )}
+
+      {bookmarked && (
+        <div aria-hidden="true" data-testid="bookmark-ribbon" className="bookmark-ribbon pointer-events-none absolute top-0 right-[12%] z-10" />
+      )}
+
+      {panel === 'overview' && (
+        <PageOverview
+          doc={doc}
+          pageCount={pageCount}
+          aspect={aspect}
+          activePages={activePages}
+          onSelect={(p) => {
+            setPanel(null);
+            goTo(p);
+          }}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel === 'bookmarks' && (
+        <BookmarksPanel
+          bookmarks={bookmarks}
+          currentPage={firstVisible}
+          currentBookmarked={bookmarked}
+          onAdd={() => void addBookmark(book.id, firstVisible)}
+          onOpen={(p) => {
+            setPanel(null);
+            goTo(p);
+          }}
+          onClose={closePanel}
+        />
+      )}
+      {panel === 'settings' && <ReaderSettingsPanel settings={settings} onChange={updateSettings} onClose={closePanel} />}
+    </div>
+  );
+}
+
+export { ReaderPage as Component };

@@ -1,0 +1,57 @@
+# Architekturentscheidungen
+
+- **Stack:** React 19, TypeScript (strict), Vite, Tailwind CSS v4, Dexie, PDF.js, vite-plugin-pwa.
+- **Routing:** react-router `createBrowserRouter`; der Service Worker liefert `index.html` als Navigations-Fallback, dadurch funktionieren Deep Links offline.
+- **Designsystem:** Fünf Themes als CSS-Variablen (`[data-theme]` in `src/index.css`), über `@theme inline` als Tailwind-Farben verfügbar (`bg-surface`, `text-muted`, `bg-accent` …). Theme-Metadaten in `src/theme/themes.ts`.
+- **Theme-Persistenz:** `localStorage` statt IndexedDB, damit ein Inline-Script in `index.html` das Theme vor dem ersten Paint setzt (kein Aufflackern).
+- **Layout:** Tablet-first, vertikale Navigationsleiste links (funktioniert in Hoch- und Querformat), Safe-Area-Insets berücksichtigt.
+- **PWA:** `registerType: 'prompt'` – neue Versionen werden erst nach Bestätigung aktiviert, damit kein laufender Lesevorgang unterbrochen wird. Icons werden beim Build aus `public/icon.svg` erzeugt (`pwa-assets.config.ts`).
+- **Keine Netzwerkzugriffe:** Keine externen Fonts/CDNs; System-Schriften.
+
+## Bibliothek und Datenbank (Phase 2)
+
+- **Dexie-Schema:** `books` (Metadaten, Fortschritt, Reader-Einstellungen), `files` (PDF-Blob) und `covers` (JPEG-Blob) getrennt – die Bibliotheksliste lädt nie PDF-Daten in den Speicher.
+- **Import:** sequenziell (begrenzter Speicherbedarf), Prüfung des `%PDF`-Headers, Duplikaterkennung per SHA-256 (Fallback ohne Secure Context: Name+Größe+Datum). Gespeichert wird das Original-`File`, pdf.js bekommt den ArrayBuffer.
+- **Cover:** Seite 1 als JPEG (480 px). Ersetzbar durch eigenes Bild oder eine beliebige PDF-Seite; `coverVersion` dient als Cache-Schlüssel.
+- **Fortschritt:** `progress = letzte sichtbare Seite / Seitenzahl`; Status „Ungelesen/Am Lesen/Gelesen“ wird daraus abgeleitet.
+- **Ansichts-, Filter- und Sortierwahl** liegen in `localStorage` (UI-Präferenzen, kein Nutzerinhalt).
+
+## PDF-Reader (Phase 3)
+
+- **pdf.js** wird erst beim Import bzw. Öffnen eines Buchs nachgeladen (eigener Chunk). cMaps, Standardschriften, WASM- und ICC-Dateien werden per `scripts/copy-pdfjs-assets.mjs` nach `public/pdfjs` kopiert – kein CDN.
+- **Rendering:** `PageCanvas` rendert in ein neues Canvas außerhalb des DOM und tauscht es erst nach Abschluss aus (kein Flackern beim Nachschärfen). Pixelbudget pro Bildschirm (24 MP, max. 16 MP pro Canvas) schützt vor Speicherspitzen bei hohem Zoom.
+- **Seitenmodi (Einzel/Doppel/Mehrseitig):** Seitengruppen aus `buildGroups`, Layout per `fitGrid`. Zoom/Pan per CSS-Transform während der Geste, danach Neu-Rendern in passender Auflösung.
+- **Fortlaufend:** virtualisierte Liste (nur sichtbare Seiten ±1 existieren als Canvas), Ein-Finger-Scrollen nativ, Pinch über Touch-Events.
+- **Seitengröße:** Layout basiert auf dem Seitenverhältnis von Seite 1; abweichende Seiten werden eingepasst.
+- **Speichern der Position:** entprellt (600 ms) und zusätzlich beim Verlassen/Ausblenden der Seite. Reader-Modus pro Buch in `book.reader`.
+
+## Realistischer Buchmodus (Phase 4)
+
+- **Bibliothek:** `page-flip` (StPageFlip 2.0.7, MIT, keine Abhängigkeiten) im HTML-Modus: echte Seitenwölbung per Clip-Path/Transform, Hardcover für erste/letzte Seite, Schatten während des Blätterns.
+- **Speicher:** Alle Seiten existieren nur als leere `div`s; PDF-Canvases werden per React-Portal nur für die Seiten rund um die aufgeschlagene Doppelseite (−2/+3) gerendert.
+- **Bugfix der Bibliothek:** `flipNext/flipPrev` berechnen den Startpunkt ohne Versatz des Buchs; mit `disableFlipByClick` wurde Zurückblättern verworfen. `patchFlipCorners` ersetzt beide Methoden am Flip-Controller (wirkt auch für Wischgesten und `flip(page)`).
+- **Optik:** Papierton, Körnung und Wölbungsschatten liegen als `mix-blend-mode: multiply`-Ebene je Seite (isoliert); Buchdeckel, Seitenstapel (gelesen links / ungelesen rechts, Dicke ∝ log₂ Seitenzahl) und Unterkante werden aus den Buchgrenzen berechnet (`bookLayout.ts`). Geschlossenes Buch am Anfang/Ende zeigt die volle Seitenstärke.
+- **Ausrichtung:** Doppelseite, wenn sie ausreichend groß ist, sonst Einzelseite mit Blätteranimation (Hochformat). Bei Größenänderung wird das Buch an der aktuellen Seite neu aufgebaut.
+- **Bedienung:** Ränder antippen/wischen/Ecke ziehen blättert, Mitte blendet die Leisten ein/aus. Zoom ist im Buchmodus bewusst deaktiviert (kollidiert mit dem Blättern); dafür gibt es die anderen Modi.
+- **Standardmodus:** Beim ersten Öffnen im Querformat Buchmodus, im Hochformat Einzelseite; die Wahl wird sofort pro Buch gespeichert.
+
+## Komfortfunktionen (Phase 5)
+
+- **Schema v2** (Dexie-Upgrade ergänzt bestehende Bücher): `bookmarks` (Name, Notiz, Seite), `collections`, `readingDays` (Lesezeit und Seiten je Buch und Kalendertag, Schlüssel `[bookId+day]`); Bücher erhalten `favorite`, `collectionIds` (Multi-Entry-Index) und `readingTimeMs`.
+- **Lesezeichen** werden mit dem Buch gelöscht; Lesestatistik (`readingDays`) bleibt erhalten, damit Summen stimmen. Notizen gehören zum Lesezeichen. Sprung aus der Übersicht über `/lesen/:id?seite=N` (Parameter wird danach aus der URL entfernt).
+- **Lesezeit** (`useReadingTracker`): zählt nur, wenn die App sichtbar ist und in den letzten 3 Minuten eine Eingabe erfolgte; Speicherung alle 30 s, beim Ausblenden und beim Verlassen.
+- **Reader-Einstellungen pro Buch**: Seitenfarbe (Original/Sepia/Nacht per CSS-Filter auf den Canvas-Hosts), Leisten automatisch ausblenden (nur wenn die letzte Eingabe nicht auf einer Leiste/einem Panel war), Titelseite einzeln, Seiten pro Ansicht, Blättergeschwindigkeit. Gespeicherte Einstellungen werden mit Standardwerten zusammengeführt (`resolveSettings`), damit neue Optionen ältere Datensätze nicht brechen.
+- **Statistik-Diagramm**: Einfache SVG-Balken ohne Chart-Bibliothek; eigene, mit dem Dataviz-Validator geprüfte Farbe `--c-chart` je Design (die Akzentfarben von Minimalist/OLED sind grau bzw. zu hell). Tooltip bei Berührung/Hover, Tabellenansicht als Alternative.
+
+## Offline und Backup (Phase 6)
+
+- **Service Worker** (Workbox `generateSW`): Precache von App-Shell, pdf.js-Worker und allen pdf.js-Laufzeitdateien (168 cMaps, Standardschriften, WASM-Decoder für JPEG 2000/JBIG2, ICC-Profil) – ca. 5,4 MB, 206 Einträge. Alle Routen inkl. Reader-Deep-Links funktionieren offline über den Navigations-Fallback. Hinweis „offline verfügbar“ beim ersten Einrichten, Update-Abfrage bei neuen Versionen.
+- **Persistenter Speicher:** `navigator.storage.persist()` still beim Start und nach jedem Import (Chrome entscheidet ohne Dialog, installierte PWAs werden bevorzugt). Status, Belegung und manueller Antrag in den Einstellungen.
+- **Sicherungsformat `.folio`** (`src/backup/format.ts`): 16-Byte-Header (Magic `FOLIOBK1` + Manifestlänge), JSON-Manifest, danach alle PDF- und Cover-Blobs hintereinander. Erzeugt per `new Blob([...])` aus IndexedDB-Blobs (keine Kopie im Speicher), gelesen per `Blob.slice` – auch große Bibliotheken passen nicht in den Arbeitsspeicher und müssen es nicht. Keine ZIP-Bibliothek nötig. Das Manifest wird vor jeder Änderung vollständig validiert (Format, Version, Blob-Bereiche innerhalb der Datei).
+- **Wiederherstellen:** „Zusammenführen“ ergänzt fehlende Bücher (Duplikate per ID oder Inhalts-Hash), Lesezeichen, Sammlungen und Statistik (Maximum je Tag, daher idempotent). „Ersetzen“ leert die Bibliothek und übernimmt auch die Einstellungen. Bücher werden einzeln in eigenen Transaktionen geschrieben (Fortschrittsanzeige, begrenzte Transaktionsgröße); vorher Prüfung des freien Speichers. Während Sicherung/Wiederherstellung warnt der Browser vor dem Schließen.
+
+## Qualitätssicherung (Phase 7)
+
+- **Große PDFs:** Dateien > 8 MB werden per `PDFDataRangeTransport` direkt aus dem gespeicherten Blob in 256-KB-Blöcken gelesen (Reader, Import, Cover). Gemessen (89-MB-Scan, 150 Bildseiten): Öffnen liest 39 MB statt der ganzen Datei; Seitenwechsel rendert in ~35 ms. 1.500-Seiten-Buch: Buchmodus und Seitenübersicht öffnen in ~0,3 s, nur sichtbare Seiten/Vorschaubilder existieren als Canvas.
+- **Behobene Fehler:** Pinch-Zoom wurde nicht übernommen, wenn die Finger nacheinander abgehoben wurden (Normalfall auf echten Geräten). Der fortlaufende Modus verlor beim Drehen die Leseposition. Konsolenwarnung „No HydrateFallback“ beim direkten Öffnen eines Reader-Links.
+- **Prüfung:** Android-Tablet-Emulation (1480×924 CSS-px bei DPR 2 wie Galaxy Tab S11 Ultra, Touch, 2× CPU-Drosselung): Tippzonen, Wischen, Pinch, Pan, Doppeltipp, natives Touch-Scrollen, Buch-Wischen und Eckenziehen, Drehen in allen fünf Modi, PWA-Installierbarkeit (keine Installability-Errors).

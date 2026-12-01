@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="de" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#16171a" />
+    <meta name="description" content="Lokaler, offlinefähiger PDF-Reader für Tablets." />
+    <title>Folio</title>
+    <script>
+      // Apply stored theme before first paint to avoid a flash.
+      (function () {
+        try {
+          var t = localStorage.getItem('folio.theme');
+          if (t) document.documentElement.setAttribute('data-theme', t);
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

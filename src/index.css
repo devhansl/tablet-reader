@@ -1,0 +1,221 @@
+@import 'tailwindcss';
+
+/* Design tokens: every theme defines the same set of CSS variables. */
+:root,
+[data-theme='dark'] {
+  --c-bg: #16171a;
+  --c-surface: #1f2024;
+  --c-surface-2: #27282d;
+  --c-text: #ececee;
+  --c-muted: #9b9ca3;
+  --c-border: #2e2f35;
+  --c-accent: #8aa2ff;
+  /* Validated single-series chart colour (dataviz validator). */
+  --c-chart: #7590f2;
+  --c-accent-contrast: #0f1220;
+  --c-shadow: 0 0 0 / 0.45;
+  color-scheme: dark;
+}
+[data-theme='light'] {
+  --c-bg: #f6f6f4;
+  --c-surface: #ffffff;
+  --c-surface-2: #efefec;
+  --c-text: #18181b;
+  --c-muted: #6b6b72;
+  --c-border: #e3e3df;
+  --c-accent: #3354e0;
+  /* Validated single-series chart colour (dataviz validator). */
+  --c-chart: #3354e0;
+  --c-accent-contrast: #ffffff;
+  --c-shadow: 20 20 30 / 0.1;
+  color-scheme: light;
+}
+[data-theme='paper'] {
+  --c-bg: #f1e8d6;
+  --c-surface: #f9f3e5;
+  --c-surface-2: #e9dec7;
+  --c-text: #3a2e21;
+  --c-muted: #7c6a54;
+  --c-border: #dccdb0;
+  --c-accent: #a5612a;
+  /* Validated single-series chart colour (dataviz validator). */
+  --c-chart: #a5612a;
+  --c-accent-contrast: #fff8ec;
+  --c-shadow: 80 55 20 / 0.14;
+  color-scheme: light;
+}
+[data-theme='minimal'] {
+  --c-bg: #ffffff;
+  --c-surface: #ffffff;
+  --c-surface-2: #f4f4f4;
+  --c-text: #0a0a0a;
+  --c-muted: #737373;
+  --c-border: #ebebeb;
+  --c-accent: #0a0a0a;
+  /* Validated single-series chart colour (dataviz validator). */
+  --c-chart: #3a5bd9;
+  --c-accent-contrast: #ffffff;
+  --c-shadow: 0 0 0 / 0.06;
+  color-scheme: light;
+}
+[data-theme='oled'] {
+  --c-bg: #000000;
+  --c-surface: #0b0b0b;
+  --c-surface-2: #161616;
+  --c-text: #e4e4e4;
+  --c-muted: #8a8a8a;
+  --c-border: #1f1f1f;
+  --c-accent: #c8c8c8;
+  /* Validated single-series chart colour (dataviz validator). */
+  --c-chart: #6a87ea;
+  --c-accent-contrast: #000000;
+  --c-shadow: 0 0 0 / 0.6;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--c-bg);
+  --color-surface: var(--c-surface);
+  --color-surface-2: var(--c-surface-2);
+  --color-text: var(--c-text);
+  --color-muted: var(--c-muted);
+  --color-border: var(--c-border);
+  --color-accent: var(--c-accent);
+  --color-accent-contrast: var(--c-accent-contrast);
+  --color-chart: var(--c-chart);
+  --shadow-soft: 0 1px 2px rgb(var(--c-shadow)), 0 8px 24px -8px rgb(var(--c-shadow));
+  --font-sans: system-ui, 'Roboto', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  --font-serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Noto Serif', Georgia, serif;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-bg text-text font-sans antialiased;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 200ms ease, color 200ms ease;
+  }
+  :focus-visible {
+    outline: 2px solid var(--c-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* ---------- Realistic book mode ---------- */
+.book-flip .stf__wrapper {
+  position: absolute;
+  inset: 0;
+}
+.book-page {
+  background: #fdfbf6;
+  overflow: hidden;
+  /* Keep the multiply blend of the shade inside its own page. */
+  isolation: isolate;
+}
+.book-page__content {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* Paper tint, grain and curvature shading, multiplied onto the PDF page. */
+.book-page__shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+  background-color: #f9f4e8;
+  background-image: var(--book-curve), var(--book-grain);
+  --book-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .5 0 0 0 0 .42 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.book-page[data-side='left'] .book-page__shade {
+  --book-curve: linear-gradient(
+    to left,
+    rgb(0 0 0 / 0.26) 0%,
+    rgb(0 0 0 / 0.1) 2.5%,
+    rgb(0 0 0 / 0.03) 7%,
+    transparent 14%,
+    transparent 97%,
+    rgb(0 0 0 / 0.06) 100%
+  );
+}
+.book-page[data-side='right'] .book-page__shade {
+  --book-curve: linear-gradient(
+    to right,
+    rgb(0 0 0 / 0.26) 0%,
+    rgb(0 0 0 / 0.1) 2.5%,
+    rgb(0 0 0 / 0.03) 7%,
+    transparent 14%,
+    transparent 97%,
+    rgb(0 0 0 / 0.06) 100%
+  );
+}
+/* The front cover is a hard board with a hinge instead of a curved page. */
+.book-page[data-cover='front'] .book-page__shade {
+  --book-curve: linear-gradient(to right, rgb(0 0 0 / 0.3) 0%, rgb(255 255 255 / 0.5) 0.8%, rgb(0 0 0 / 0.08) 2%, transparent 4%);
+}
+.book-board {
+  position: absolute;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #4a3d33, #3a2f27);
+  box-shadow:
+    0 30px 60px -20px rgb(0 0 0 / 0.65),
+    0 6px 14px rgb(0 0 0 / 0.3);
+  transition:
+    left 300ms ease,
+    width 300ms ease;
+}
+.book-stack {
+  position: absolute;
+  background-image:
+    linear-gradient(var(--stack-shade-dir), rgb(0 0 0 / 0.22), transparent 70%),
+    repeating-linear-gradient(90deg, #f4efe3 0 1px, #d8d0bf 1px 2px);
+  transition:
+    left 300ms ease,
+    width 300ms ease;
+}
+.book-stack--left {
+  --stack-shade-dir: to left;
+  clip-path: polygon(0 1.2%, 100% 0, 100% 100%, 0 98.8%);
+}
+.book-stack--right {
+  --stack-shade-dir: to right;
+  clip-path: polygon(0 0, 100% 1.2%, 100% 98.8%, 0 100%);
+}
+.book-stack-bottom {
+  position: absolute;
+  background-image:
+    linear-gradient(to bottom, rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.25)),
+    repeating-linear-gradient(180deg, #f4efe3 0 1px, #d8d0bf 1px 2px);
+  transition:
+    left 300ms ease,
+    width 300ms ease;
+}
+
+/* ---------- Reader page colours (per book) ---------- */
+[data-page-theme='sepia'] [data-page] {
+  filter: sepia(0.38) saturate(1.1) brightness(0.97);
+}
+[data-page-theme='dark'] [data-page] {
+  filter: invert(0.9) hue-rotate(180deg);
+}
+[data-page-theme='dark'] .book-page {
+  background: #1d1c1a;
+}
+[data-page-theme='dark'] .book-page__shade {
+  background-color: #b9b4aa;
+}
+
+.bookmark-ribbon {
+  width: 26px;
+  height: 64px;
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.15), transparent 40%), #c0392b;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%);
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.35));
+}

@@ -1,0 +1,197 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  ArrowLeft,
+  Bookmark,
+  BookmarkCheck,
+  BookMarked,
+  BookOpen,
+  BookOpenText,
+  ChevronLeft,
+  ChevronRight,
+  GalleryThumbnails,
+  LayoutGrid,
+  Maximize,
+  Minimize,
+  RectangleVertical,
+  ScrollText,
+  SlidersHorizontal,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
+import type { ReaderMode, ReaderSettings } from '../db/types';
+import { IconButton } from '../components/ui/Button';
+import { SegmentedControl } from '../components/ui/SegmentedControl';
+
+const MODE_OPTIONS = [
+  { value: 'book' as ReaderMode, label: 'Buchmodus', icon: BookOpenText },
+  { value: 'single' as ReaderMode, label: 'Einzelseite', icon: RectangleVertical },
+  { value: 'double' as ReaderMode, label: 'Doppelseite', icon: BookOpen },
+  { value: 'multi' as ReaderMode, label: 'Mehrseitig', icon: LayoutGrid },
+  { value: 'scroll' as ReaderMode, label: 'Fortlaufend', icon: ScrollText },
+];
+
+const barClass = 'absolute inset-x-0 z-20 flex items-center gap-3 border-border bg-surface/92 backdrop-blur-md transition-all duration-200';
+
+interface TopBarProps {
+  visible: boolean;
+  title: string;
+  author: string;
+  settings: ReaderSettings;
+  onSettingsChange: (patch: Partial<ReaderSettings>) => void;
+  bookmarked: boolean;
+  onToggleBookmark: () => void;
+  onOpenBookmarks: () => void;
+  onOpenOverview: () => void;
+  onOpenSettings: () => void;
+  fullscreen: { supported: boolean; active: boolean; toggle: () => void };
+}
+
+export function ReaderTopBar(props: TopBarProps) {
+  const { visible, title, author, settings, onSettingsChange, fullscreen } = props;
+  return (
+    <header
+      className={`${barClass} top-0 border-b px-3 py-2.5 ${visible ? '' : 'pointer-events-none -translate-y-full opacity-0'}`}
+      style={{ paddingTop: 'max(0.625rem, env(safe-area-inset-top))' }}
+      aria-hidden={!visible}
+    >
+      <Link
+        to="/"
+        aria-label="Zur Bibliothek"
+        title="Zur Bibliothek"
+        className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-surface-2"
+      >
+        <ArrowLeft size={20} strokeWidth={1.8} aria-hidden="true" />
+      </Link>
+      <div className="min-w-0 flex-1">
+        <div className="truncate font-medium">{title}</div>
+        {author && <div className="truncate text-sm text-muted">{author}</div>}
+      </div>
+      <IconButton
+        icon={props.bookmarked ? BookmarkCheck : Bookmark}
+        label={props.bookmarked ? 'Lesezeichen entfernen' : 'Lesezeichen setzen'}
+        aria-pressed={props.bookmarked}
+        className={props.bookmarked ? 'text-accent [&_svg]:fill-current' : ''}
+        onClick={props.onToggleBookmark}
+      />
+      <IconButton icon={BookMarked} label="Lesezeichen anzeigen" onClick={props.onOpenBookmarks} />
+      <div className="mx-1 h-8 w-px shrink-0 bg-border" />
+      <SegmentedControl label="Ansichtsmodus" value={settings.mode} options={MODE_OPTIONS} onChange={(mode) => onSettingsChange({ mode })} iconOnly />
+      <IconButton icon={GalleryThumbnails} label="Seitenübersicht" onClick={props.onOpenOverview} />
+      <IconButton icon={SlidersHorizontal} label="Leseeinstellungen" onClick={props.onOpenSettings} />
+      {fullscreen.supported && (
+        <IconButton icon={fullscreen.active ? Minimize : Maximize} label={fullscreen.active ? 'Vollbild beenden' : 'Vollbild'} onClick={fullscreen.toggle} />
+      )}
+    </header>
+  );
+}
+
+interface BottomBarProps {
+  visible: boolean;
+  firstPage: number;
+  lastPage: number;
+  pageCount: number;
+  progress: number;
+  zoom: number;
+  /** Zoom controls are hidden in modes without zoom (book mode). */
+  zoomEnabled: boolean;
+  canPrev: boolean;
+  canNext: boolean;
+  onPrev: () => void;
+  onNext: () => void;
+  onGoTo: (page: number) => void;
+  onZoomIn: () => void;
+  onZoomOut: () => void;
+  onZoomReset: () => void;
+}
+
+export function ReaderBottomBar(props: BottomBarProps) {
+  const { visible, firstPage, lastPage, pageCount, progress, zoom, canPrev, canNext, onPrev, onNext, onGoTo } = props;
+  const [input, setInput] = useState(String(firstPage));
+  const [slider, setSlider] = useState<number | null>(null);
+
+  useEffect(() => setInput(String(firstPage)), [firstPage]);
+
+  const commitInput = () => {
+    const value = Number.parseInt(input, 10);
+    if (Number.isFinite(value)) onGoTo(Math.min(pageCount, Math.max(1, value)));
+    else setInput(String(firstPage));
+  };
+
+  const pageLabel = lastPage > firstPage ? `${firstPage}–${lastPage}` : String(firstPage);
+
+  return (
+    <footer
+      className={`${barClass} bottom-0 border-t px-4 py-3 ${visible ? '' : 'pointer-events-none translate-y-full opacity-0'}`}
+      style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+      aria-hidden={!visible}
+    >
+      <IconButton icon={ChevronLeft} label="Vorherige Seite" onClick={onPrev} disabled={!canPrev} size="lg" />
+      <div className="relative flex min-w-0 flex-1 items-center">
+        {slider !== null && (
+          <div className="pointer-events-none absolute -top-12 left-1/2 -translate-x-1/2 rounded-lg bg-text px-3 py-1.5 text-sm font-medium text-bg tabular-nums">
+            Seite {slider}
+          </div>
+        )}
+        <input
+          type="range"
+          min={1}
+          max={Math.max(1, pageCount)}
+          value={slider ?? firstPage}
+          aria-label="Seite wählen"
+          className="h-11 w-full cursor-pointer accent-[var(--c-accent)]"
+          onChange={(e) => setSlider(Number(e.target.value))}
+          onPointerUp={() => {
+            if (slider !== null) onGoTo(slider);
+            setSlider(null);
+          }}
+          onKeyUp={() => {
+            if (slider !== null) onGoTo(slider);
+            setSlider(null);
+          }}
+        />
+      </div>
+      <form
+        className="flex shrink-0 items-center gap-2 text-sm text-muted"
+        onSubmit={(e) => {
+          e.preventDefault();
+          commitInput();
+        }}
+      >
+        <span>Seite</span>
+        <input
+          type="text"
+          inputMode="numeric"
+          aria-label="Seitennummer"
+          value={input}
+          onChange={(e) => setInput(e.target.value.replace(/\D/g, ''))}
+          onBlur={commitInput}
+          onFocus={(e) => e.target.select()}
+          className="h-10 w-16 rounded-lg border border-border bg-bg text-center text-base text-text tabular-nums outline-none focus:border-accent"
+        />
+        <span className="tabular-nums">
+          von {pageCount}
+          {lastPage > firstPage && <span className="sr-only"> (angezeigt: {pageLabel})</span>}
+        </span>
+        <span className="ml-2 w-12 text-right tabular-nums">{Math.round(progress * 100)} %</span>
+      </form>
+      {props.zoomEnabled && (
+        <>
+          <div className="mx-1 h-8 w-px shrink-0 bg-border" />
+          <IconButton icon={ZoomOut} label="Verkleinern" onClick={props.onZoomOut} />
+          <button
+            type="button"
+            onClick={props.onZoomReset}
+            title="Zoom zurücksetzen"
+            aria-label={`Zoom ${Math.round(zoom * 100)} %, zurücksetzen`}
+            className="h-10 w-16 shrink-0 rounded-full text-sm tabular-nums hover:bg-surface-2"
+          >
+            {Math.round(zoom * 100)} %
+          </button>
+          <IconButton icon={ZoomIn} label="Vergrößern" onClick={props.onZoomIn} />
+        </>
+      )}
+      <IconButton icon={ChevronRight} label="Nächste Seite" onClick={onNext} disabled={!canNext} size="lg" />
+    </footer>
+  );
+}

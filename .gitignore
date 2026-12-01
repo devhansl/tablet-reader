@@ -1,0 +1,14 @@
+node_modules
+dist
+dev-dist
+*.tsbuildinfo
+public/pdfjs
+
+# Local / OS files
+.env
+.env.*
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
