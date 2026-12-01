@@ -23,6 +23,7 @@ import {
 import type { ReaderMode, ReaderSettings } from '../db/types';
 import { IconButton } from '../components/ui/Button';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
+import { useScrub } from '../components/ui/useScrub';
 import type { WakeLockState } from './useWakeLock';
 
 
@@ -152,7 +153,9 @@ function useSettled<T>(value: T, ms: number): T {
 export function ReaderBottomBar(props: BottomBarProps) {
   const { visible, firstPage, lastPage, pageCount, progress, canPrev, canNext, onPrev, onNext, onGoTo } = props;
   const [input, setInput] = useState(String(firstPage));
-  const [slider, setSlider] = useState<number | null>(null);
+  // Page slider: the preview follows the finger, releasing jumps to the page.
+  const scrub = useScrub(onGoTo);
+  const slider = scrub.value;
   const previewPage = useSettled(slider, 90);
 
   useEffect(() => setInput(String(firstPage)), [firstPage]);
@@ -191,15 +194,9 @@ export function ReaderBottomBar(props: BottomBarProps) {
           value={slider ?? firstPage}
           aria-label="Seite wählen"
           className="h-11 w-full cursor-pointer accent-[var(--c-accent)]"
-          onChange={(e) => setSlider(Number(e.target.value))}
-          onPointerUp={() => {
-            if (slider !== null) onGoTo(slider);
-            setSlider(null);
-          }}
-          onKeyUp={() => {
-            if (slider !== null) onGoTo(slider);
-            setSlider(null);
-          }}
+          ref={scrub.ref}
+          onChange={(e) => scrub.change(Number(e.target.value))}
+          {...scrub.endHandlers}
         />
       </div>
       <form

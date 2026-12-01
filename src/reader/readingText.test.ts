@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readingTextFrom, type TextPiece } from './readingText';
+import { readablePieces, readingTextFrom, type TextPiece } from './readingText';
 
 /** Lines of a column: [text, y]; font size 10.5 unless given. */
 function column(x: number, lines: Array<[string, number, number?]>): TextPiece[] {
@@ -58,5 +58,27 @@ describe('readingTextFrom', () => {
     ]);
     expect(readingTextFrom(captions, 842)).not.toBe('');
     expect(readingTextFrom(captions, 842, 10.5)).toBe('');
+  });
+
+  it('tagged PDFs: leaves out marked picture captions, figures and headers/footers (artifacts)', () => {
+    const items = [
+      { type: 'beginMarkedContent', tag: 'Artifact' },
+      { str: 'Kopfzeile' },
+      { type: 'endMarkedContent' },
+      { type: 'beginMarkedContentProps', tag: 'P' },
+      { str: 'Text' },
+      { type: 'beginMarkedContentProps', tag: 'Span' },
+      { str: 'mit Betonung' },
+      { type: 'endMarkedContent' },
+      { type: 'endMarkedContent' },
+      { type: 'beginMarkedContentProps', tag: 'Caption' },
+      { str: 'Bildunterschrift' },
+      { type: 'endMarkedContent' },
+      { type: 'beginMarkedContentProps', tag: 'Figure' },
+      { str: 'Text im Bild' },
+      { type: 'endMarkedContent' },
+      { str: 'Weiter' },
+    ];
+    expect(readablePieces<{ str: string }>(items).map((i) => i.str)).toEqual(['Text', 'mit Betonung', 'Weiter']);
   });
 });

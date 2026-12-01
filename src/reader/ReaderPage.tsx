@@ -15,8 +15,7 @@ import { useSleepGuard } from './useSleepGuard';
 import { InfoOverlay, useInfoPrefs } from './infoOverlay';
 import { SleepGuardPrompt } from './SleepGuardPrompt';
 import { useReadAloud } from './readAloud';
-import { naturalSpeaker, systemSpeaker, systemVoiceSupported, unlockAudio, warmUpNaturalVoice } from '../tts/speakers';
-import { findVoice, installedVoices } from '../tts/voiceFiles';
+import { systemSpeaker, systemVoiceSupported } from '../tts/speakers';
 import { PLAYER_HEIGHT, ReadAloudPlayer } from './ReadAloudPlayer';
 import { useVoicePrefs } from '../tts/voicePrefs';
 import { PageCanvas } from './PageCanvas';
@@ -321,39 +320,9 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
 
   const sessionMs = useReadingTracker(book.id, activePages);
   const [voice, setVoice] = useVoicePrefs();
-  const getSpeaker = useCallback(async () => {
-    if (voice.voice !== 'system') {
-      const name = findVoice(voice.voice)?.name ?? '';
-      if ((await installedVoices()).includes(voice.voice)) {
-        try {
-          await warmUpNaturalVoice(voice.voice);
-          return naturalSpeaker(voice.voice, voice.rate);
-        } catch (error) {
-          // Never hang: say why and read with the device voice instead.
-          if (!systemVoiceSupported()) throw error;
-          setNotice(`Die Stimme „${name}“ konnte nicht gestartet werden (${(error as Error).message}). Es liest die Systemstimme.`);
-          return systemSpeaker(voice.rate);
-        }
-      }
-      if (!systemVoiceSupported()) throw new Error('no voice');
-      setNotice(`Die Stimme „${name}“ ist noch nicht geladen (Leseeinstellungen → Vorlesen). Bis dahin liest die Systemstimme.`);
-    }
-    return systemSpeaker(voice.rate);
-  }, [voice.voice, voice.rate]);
-  // A natural voice in use is loaded shortly after opening a book, so reading aloud starts quickly.
-  useEffect(() => {
-    if (voice.voice === 'system') return;
-    const timer = window.setTimeout(() => {
-      void installedVoices().then((ids) => {
-        if (ids.includes(voice.voice)) warmUpNaturalVoice(voice.voice).catch(() => {});
-      });
-    }, 4000);
-    return () => window.clearTimeout(timer);
-  }, [voice.voice]);
+  const getSpeaker = useCallback(async () => systemSpeaker(voice.rate), [voice.rate]);
   const readAloud = useReadAloud({ doc, pageCount, firstVisible, lastVisible, goTo, onMessage: setNotice, getSpeaker });
   const toggleReadAloud = () => {
-    // Android allows sound only when it is unlocked during the tap itself.
-    if (!readAloud.speaking) unlockAudio();
     if (!readAloud.speaking) setNotice(`Vorlesen ab Seite ${firstVisible} – Blättern springt mit.`);
     readAloud.toggle();
   };
@@ -449,7 +418,7 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
         onOpenSearch={() => setPanel('search')}
         fullscreen={fullscreen}
         wakeLock={{ ...wakeLock, toggle: toggleWakeLock }}
-        readAloud={{ speaking: readAloud.speaking, toggle: toggleReadAloud }}
+        readAloud={systemVoiceSupported() ? { speaking: readAloud.speaking, toggle: toggleReadAloud } : undefined}
       />
       <ReaderBottomBar
         visible={uiVisible}
@@ -486,10 +455,7 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
           bottom={barBottom}
           right={panel ? bars.panel : 0}
           onPause={readAloud.pause}
-          onResume={() => {
-            unlockAudio();
-            readAloud.resume();
-          }}
+          onResume={readAloud.resume}
           onSkip={readAloud.skip}
           onSeek={readAloud.seek}
           onStop={readAloud.stop}

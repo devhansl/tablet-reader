@@ -4,7 +4,7 @@ import { importPdfs, openBook, openTablet, readerApi, touchApi, wait } from '../
 /** Internal storage name of the previous version (only to recreate an old library). */
 const PREVIOUS = 'folio';
 
-/** Natural voice: download, offline synthesis and playback. Take-over of a library stored under the previous name. */
+/** Take-over of a library stored under the previous name; reading aloud with the player. */
 export default async function voiceTakeover(ctx) {
   const { check } = ctx;
 
@@ -73,115 +73,99 @@ export default async function voiceTakeover(ctx) {
     await context.close();
   }
 
-  // --- Natural voice ------------------------------------------------------------------------
+  // --- Reading aloud (system voice, simulated) and the player ------------------------------
   const { page, cdp, context } = await openTablet(ctx);
   const r = readerApi(page, touchApi(cdp));
-  // Count what is actually played through the audio output.
+  // The device's speech output, simulated: speaks ~40 characters per second, in a real queue.
   await page.evaluateOnNewDocument(() => {
-    window.__played = [];
-    const start = AudioBufferSourceNode.prototype.start;
-    AudioBufferSourceNode.prototype.start = function (...args) {
-      window.__played.push(this.buffer ? this.buffer.duration : 0);
-      return start.apply(this, args);
+    const queue = [];
+    let timer = 0;
+    window.__spoken = [];
+    const next = () => {
+      const u = queue[0];
+      if (!u) return;
+      window.__spoken.push(u.text);
+      u.onstart?.();
+      timer = setTimeout(() => {
+        queue.shift();
+        u.onend?.();
+        next();
+      }, u.text.length * 25);
     };
+    window.SpeechSynthesisUtterance = class {
+      constructor(text) {
+        this.text = text;
+      }
+    };
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: {
+        getVoices: () => [{ lang: 'de-DE', localService: true }],
+        speak: (u) => {
+          queue.push(u);
+          if (queue.length === 1) next();
+        },
+        cancel: () => {
+          clearTimeout(timer);
+          const dropped = queue.splice(0);
+          for (const u of dropped) u.onerror?.({ error: 'interrupted' });
+        },
+      },
+    });
   });
   await page.goto(ctx.base, { waitUntil: 'networkidle0' });
-  await page.evaluate(() => navigator.serviceWorker.ready);
-  // Once the service worker serves the page, it is cross-origin isolated: several cores for speech.
-  await page.reload({ waitUntil: 'networkidle0' });
-  const isolated = await page.evaluate(() => self.crossOriginIsolated);
-  check('voice: app is cross-origin isolated via the service worker (several cores)', isolated === true, String(isolated));
   await importPdfs(page, [ctx.fixtures.roman], '1 Buch importiert');
   await openBook(page, 'Roman der Woche');
   await r.setMode('Einzelseite');
   await r.goTo(3);
   await r.showUi();
   await page.click('button[aria-label="Leseeinstellungen"]');
-  await page.waitForSelector('[data-testid="voice-list"]');
-  const names = await page.$$eval('[data-testid="voice-name"]', (e) => e.map((x) => x.textContent.trim()));
-  check('voice: Thorsten (m) and Lila (w) in high quality, plus the system voice', JSON.stringify(names) === JSON.stringify(['Thorsten · männlich', 'Lila · weiblich', 'Systemstimme']), JSON.stringify(names));
-  const sample = page.waitForResponse((res) => res.url().includes('voice-samples/lila-high.wav'));
-  await page.click('button[aria-label="Probe von Lila hören"]');
-  // Audio is fetched in ranges (206) or whole (200).
-  const sampleStatus = (await sample).status();
-  check('voice: sample can be heard before downloading', [200, 206].includes(sampleStatus), String(sampleStatus));
-  await page.click('button[aria-label="Probe von Lila hören"]');
-
-  const t0 = Date.now();
-  await page.click('button[aria-label="Lila laden"]');
-  await page.waitForSelector('button[aria-label="Lila entfernen"]', { timeout: 180000 });
-  const lila = await page.$eval('[data-testid="voice-lila-high"]', (e) => e.textContent);
-  const selected = await page.$eval('button[aria-label="Lila verwenden"]', (e) => e.getAttribute('aria-checked'));
-  const sizes = await page.$eval('button[aria-label="Thorsten laden"]', (e) => e.textContent);
-  check('voice: Lila downloaded (in parts, checked) and selected', lila.includes('Auf dem Gerät') && selected === 'true', `${Date.now() - t0} ms`);
-  // The first voice brings the shared runtime (~141 MB in all); further voices only the model (~109 MB).
-  const nextSize = Number(/\((\d+) MB\)/.exec(sizes)?.[1]);
-  check('voice: next voice needs no second runtime download', nextSize > 100 && nextSize < 120, sizes);
+  const settings = await page.$eval('#voice-heading', (e) => e.parentElement.textContent);
+  check('read aloud settings: speaking speed only, no voice downloads', settings.includes('Sprechtempo') && !/Thorsten|Lila|laden/i.test(settings), settings.slice(0, 80));
   await page.click('button[aria-label="Leseeinstellungen schließen"]');
 
-  // Fully offline from here on.
-  await page.setOfflineMode(true);
-  // Chrome fetches the tab icon itself, past the service worker – offline that fails; not the app's doing.
-  let iconMisses = 0;
-  page.on('requestfailed', (q) => {
-    if (q.url().endsWith('/favicon.ico')) iconMisses++;
-  });
   await r.showUi();
-  const started = Date.now();
   await page.click('button[aria-label="Vorlesen"]');
-  await page.waitForFunction(() => window.__played.length > 0, { timeout: 60000 }).catch(() => {});
-  const firstSound = Date.now() - started;
-  await page.waitForFunction(() => window.__played.length >= 2, { timeout: 60000 }).catch(() => {});
-  const played = await page.evaluate(() => window.__played);
-  const notice = await page.$eval('[data-testid="reader-notice"]', (e) => e.textContent).catch(() => '');
-  check('voice: Lila reads aloud offline', played.length >= 2 && played[0] > 1 && !notice.includes('Systemstimme'), `first sound after ${firstSound} ms, chunks ${played.map((d) => d.toFixed(1)).join(', ')} s`);
+  await page.waitForSelector('[data-testid="read-aloud-player"] button[aria-label="Vorlesen pausieren"]', { timeout: 10000 });
+  await page.waitForFunction(() => window.__spoken.length >= 2, { timeout: 15000 }).catch(() => {});
+  const spoken = await page.evaluate(() => window.__spoken.slice());
+  check('reads page 3 with the system voice, sentence after sentence without restarts', spoken.length >= 2 && spoken[0].startsWith('Seite 3, Zeile 1'), spoken.slice(0, 3).join(' | '));
 
-  // Player: pause, resume, ±10 s, seek bar.
-  const player = () => page.$eval('[data-testid="read-aloud-player"]', (e) => ({
-    position: e.querySelector('input[type=range]').value,
-    max: e.querySelector('input[type=range]').max,
-    pause: !!e.querySelector('button[aria-label="Vorlesen pausieren"]'),
-  }));
-  check('voice: player with seek bar over the page', (await player()).pause && Number((await player()).max) > 5, JSON.stringify(await player()));
+  const player = () =>
+    page.$eval('[data-testid="read-aloud-player"]', (e) => ({
+      position: Number(e.querySelector('input[type=range]').value),
+      max: Number(e.querySelector('input[type=range]').max),
+      playing: !!e.querySelector('button[aria-label="Vorlesen pausieren"]'),
+    }));
   await page.click('button[aria-label="Vorlesen pausieren"]');
-  await wait(300);
   const paused = await player();
-  await wait(1200);
-  check('voice: pause holds the position', !paused.pause && (await player()).position === paused.position, JSON.stringify(paused));
+  await wait(800);
+  check('pause holds the position', !paused.playing && (await player()).position === paused.position, JSON.stringify(paused));
   await page.click('button[aria-label="10 Sekunden vor"]');
-  await wait(300);
-  const forward = (await player()).position;
-  check('voice: +10 s moves on', Number(forward) >= Number(paused.position) + 9.5, `${paused.position} → ${forward}`);
-  await page.click('button[aria-label="10 Sekunden zurück"]');
-  await wait(300);
-  const back = (await player()).position;
-  check('voice: −10 s goes back', Math.abs(Number(back) - Number(paused.position)) < 0.6, `${forward} → ${back}`);
-  const playedBefore = (await page.evaluate(() => window.__played.length));
+  const forward = await player();
+  check('+10 s moves on', forward.position >= paused.position + 9.5, `${paused.position} → ${forward.position}`);
   await page.click('button[aria-label="Vorlesen fortsetzen"]');
-  await page.waitForFunction((n) => window.__played.length > n, { timeout: 30000 }, playedBefore).catch(() => {});
-  check('voice: resumes playing', (await page.evaluate(() => window.__played.length)) > playedBefore && (await player()).pause);
-  await page.click('button[aria-label="Vorlesen beenden"]');
-  check('voice: player closes when reading stops', !(await page.$('[data-testid="read-aloud-player"]')));
+  await wait(500);
 
-  // With the voice already loaded (the usual case: it is prepared after opening a book).
-  await wait(3000);
-  await r.showUi();
-  const count = await page.evaluate(() => window.__played.length);
-  const again = Date.now();
-  await page.click('button[aria-label="Vorlesen"]');
-  await page.waitForFunction((n) => window.__played.length > n, { timeout: 30000 }, count).catch(() => {});
-  const warm = Date.now() - again;
-  check('voice: starts quickly once the voice is loaded', warm < 2500, `first sound after ${warm} ms`);
+  // Seeking like on the tablet: the slider moves, but no release event (pointerup) arrives.
+  const target = Math.round((await player()).max * 0.7);
+  const before = await page.evaluate(() => window.__spoken.length);
+  await page.$eval(
+    '[data-testid="read-aloud-player"] input[type=range]',
+    (input, value) => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      set.call(input, String(value));
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    },
+    target,
+  );
+  await wait(1500);
+  const afterSeek = await player();
+  const jumped = await page.evaluate((n) => window.__spoken.slice(n), before);
+  check('seeking without a release still jumps there (no stuck bar)', jumped.length > 0 && afterSeek.position >= target - 1, `target ${target}, now ${afterSeek.position.toFixed(1)}, speaking “${jumped[0]?.slice(0, 30)}”`);
+  await wait(1500);
+  check('the bar follows the voice after seeking', (await player()).position > afterSeek.position, `${afterSeek.position.toFixed(1)} → ${(await player()).position.toFixed(1)}`);
+
   await page.click('button[aria-label="Vorlesen beenden"]');
-  await r.showUi();
-  await page.click('button[aria-label="Leseeinstellungen"]');
-  const engine = await page.$eval('[data-testid="engine-info"]', (e) => e.textContent).catch(() => '');
-  check('voice: engine state shown – runs on several cores', /läuft · [2-9] Kerne/.test(engine), engine);
-  await page.click('button[aria-label="Leseeinstellungen schließen"]');
-  await page.setOfflineMode(false);
-  for (let i = 0; i < iconMisses; i++) {
-    const at = ctx.errors.findIndex((e) => e.includes('ERR_INTERNET_DISCONNECTED'));
-    if (at >= 0) ctx.errors.splice(at, 1);
-  }
+  check('player closes when reading stops', !(await page.$('[data-testid="read-aloud-player"]')));
   await context.close();
 }

@@ -45,8 +45,3 @@ Architekturentscheidungen: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 | [pdf.js](https://github.com/mozilla/pdf.js) | PDF-Darstellung | Apache-2.0 |
 | [Dexie.js](https://dexie.org) | Lokale Datenbank (IndexedDB) | Apache-2.0 |
 | [StPageFlip](https://github.com/Nodlik/StPageFlip) | Blätter-Animation | MIT |
-| [onnxruntime-web](https://github.com/microsoft/onnxruntime) | Sprachsynthese-Laufzeit (WebAssembly) | MIT |
-| [piper-phonemize](https://github.com/rhasspy/piper-phonemize) / [piper-wasm](https://github.com/diffusion-studio/piper-wasm) | Text → Phoneme | MIT |
-| [eSpeak NG](https://github.com/espeak-ng/espeak-ng) (Sprachdaten im Phonemizer) | Aussprache-Regeln | GPL-3.0 |
-| [Piper-Stimme „Thorsten“ (de_DE, high)](https://huggingface.co/rhasspy/piper-voices) / [Thorsten-Voice](https://github.com/thorstenMueller/Thorsten-Voice) | Natürliche Männerstimme | CC0 |
-| [Piper-Stimme „Lila Hokuspokus“ (de_DE, high)](https://huggingface.co/mahihossain/lila-piper-voices-de) (LibriVox-Sprecherin, gemeinfrei) | Natürliche Frauenstimme | Forschungslizenz, ohne Gewähr |

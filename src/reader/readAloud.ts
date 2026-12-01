@@ -41,6 +41,22 @@ export function speechChunks(text: string, max = MAX_CHUNK, firstMax = max): str
   return chunks;
 }
 
+const SENTENCE_END = /[.!?…]["»«“”')\]]*$/;
+/** A sentence ending with a word cut at the end of a page is completed from the next one. */
+const MAX_CARRY = 600;
+
+/** The page text stops in the middle of a sentence. */
+export function continuesOnNextPage(text: string): boolean {
+  const t = text.trim();
+  return t.length > 0 && !SENTENCE_END.test(t);
+}
+
+/** Length of the next page's text up to the end of its first sentence (0 if there is none soon). */
+export function leadingSentence(text: string): number {
+  const match = /[.!?…]["»«“”')\]]*(?=\s|$)/.exec(text.slice(0, MAX_CARRY));
+  return match ? match.index + match[0].length : 0;
+}
+
 /** Where in a page's chunks a time (seconds from the page start) falls. */
 export function locate(durations: readonly number[], seconds: number): { index: number; offset: number } {
   let rest = Math.max(0, seconds);
@@ -78,6 +94,14 @@ interface ReadAloudOptions {
 interface Plan {
   page: number;
   chunks: string[];
+  /** Characters at the start of the next page already read with this page (end of a sentence). */
+  carry: number;
+}
+
+interface PageChunks {
+  chunks: string[];
+  hasText: boolean;
+  carry: number;
 }
 
 const IDLE: ReadAloudProgress = { status: 'idle', page: 0, position: 0, length: 0 };
@@ -125,50 +149,81 @@ export function useReadAloud({ doc, pageCount, firstVisible, lastVisible, goTo, 
   const stop = useCallback(() => {
     run.current++;
     voice.current?.stop();
-    voice.current?.release();
     plan.current = null;
     setStatus('idle');
   }, [setStatus]);
 
-  const load = useCallback(
-    async (page: number): Promise<{ chunks: string[]; hasText: boolean }> => {
-      const { text, hasText } = await readingText(doc, page).catch(() => ({ text: '', hasText: false }));
-      return { chunks: speechChunks(text, voice.current?.maxChunk, voice.current?.firstChunk), hasText };
+  /** Page texts, fetched once per page (the next page is fetched ahead). */
+  const texts = useRef(new Map<number, Promise<{ text: string; hasText: boolean }>>());
+  useEffect(() => texts.current.clear(), [doc]);
+  const pageText = useCallback(
+    (page: number) => {
+      let entry = texts.current.get(page);
+      if (!entry) {
+        entry = readingText(doc, page).catch(() => ({ text: '', hasText: false }));
+        texts.current.set(page, entry);
+        if (texts.current.size > 6) texts.current.delete(texts.current.keys().next().value!);
+      }
+      return entry;
     },
     [doc],
   );
 
+  /**
+   * A page's chunks. `skip` characters at the start were already read with the previous page;
+   * a sentence running onto the next page is completed here, so it is never cut at the page break.
+   */
+  const load = useCallback(
+    async (page: number, skip = 0): Promise<PageChunks> => {
+      const { text: full, hasText } = await pageText(page);
+      let text = full.slice(skip).trimStart();
+      let carry = 0;
+      if (page < latest.current.pageCount && continuesOnNextPage(text)) {
+        const next = (await pageText(page + 1)).text;
+        carry = leadingSentence(next);
+        // A word hyphenated across the page break is joined by speechChunks.
+        if (carry > 0) text = `${text} ${next.slice(0, carry)}`;
+      }
+      return { chunks: speechChunks(text, voice.current?.maxChunk), hasText, carry };
+    },
+    [pageText],
+  );
+
   /** Reads from chunk `from` (at `offset` seconds) of `page` onwards, page after page. */
   const play = useCallback(
-    async (page: number, from: number, offset: number) => {
+    async (page: number, from: number, offset: number, skip = 0) => {
       const id = ++run.current;
       const speaker = voice.current!;
       let noText = 0;
-      let chunks = plan.current?.page === page ? plan.current.chunks : null;
+      let current: PageChunks | null = plan.current?.page === page ? { chunks: plan.current.chunks, hasText: true, carry: plan.current.carry } : null;
+      let upcoming: Promise<PageChunks> | null = null;
       for (;;) {
-        if (!chunks) {
+        if (!current) {
           if (page > latest.current.pageCount) return stop();
           // No plan while loading, so the page turn below is not taken for a turn by hand.
           plan.current = null;
           setStatus('loading');
           if (page > latest.current.lastVisible) latest.current.goTo(page);
-          const next = await load(page);
+          current = await (upcoming ?? load(page, skip));
           if (run.current !== id) return;
-          if (!next.hasText && ++noText >= MAX_EMPTY_PAGES) {
+          if (!current.hasText && ++noText >= MAX_EMPTY_PAGES) {
             latest.current.onMessage('Vorlesen nicht möglich: Diese Seiten enthalten keinen Text (z. B. eingescannte Bilder ohne Texterkennung).');
             return stop();
           }
-          if (next.hasText) noText = 0;
-          chunks = next.chunks;
+          if (current.hasText) noText = 0;
         }
-        plan.current = { page, chunks };
+        const chunks: string[] = current.chunks;
+        const carry: number = current.carry;
+        plan.current = { page, chunks, carry };
+        // The next page is prepared while this one is read: no pause at the page break.
+        upcoming = page < latest.current.pageCount ? load(page + 1, carry) : null;
         // Pages with only pictures and captions are skipped silently.
         for (let i = from; i < chunks.length; i++) {
           index.current = i;
           setStatus('playing');
-          // Request this sentence first, then the next one: the worker handles them in order.
           const playing = speaker.play(chunks[i]!, i === from ? offset : 0);
           if (chunks[i + 1]) speaker.prepare(chunks[i + 1]!);
+          else if (upcoming) void upcoming.then((n) => run.current === id && index.current === i && n.chunks[0] && speaker.prepare(n.chunks[0]));
           const result = await playing;
           if (run.current !== id) return;
           if (result === 'failed') {
@@ -177,14 +232,10 @@ export function useReadAloud({ doc, pageCount, firstVisible, lastVisible, goTo, 
           }
           if (result === 'stopped') return;
         }
-        // Next page: prepare its first sentence early.
         page++;
         from = 0;
         offset = 0;
-        chunks = null;
-        if (page <= latest.current.pageCount) {
-          void load(page).then((n) => run.current === id && n.chunks[0] && speaker.prepare(n.chunks[0]));
-        }
+        current = null;
       }
     },
     [load, setStatus, stop],
@@ -194,7 +245,7 @@ export function useReadAloud({ doc, pageCount, firstVisible, lastVisible, goTo, 
     async (page: number) => {
       const id = ++run.current;
       voice.current?.stop();
-      plan.current = { page, chunks: [] };
+      plan.current = { page, chunks: [], carry: 0 };
       setStatus('loading');
       try {
         voice.current = await latest.current.getSpeaker();
@@ -231,7 +282,7 @@ export function useReadAloud({ doc, pageCount, firstVisible, lastVisible, goTo, 
       if (target.index >= p.chunks.length) {
         // Past the end: continue with the next page.
         plan.current = null;
-        void play(p.page + 1, 0, 0);
+        void play(p.page + 1, 0, 0, p.carry);
         return;
       }
       if (status.current === 'paused') {
@@ -279,7 +330,7 @@ export function useReadAloud({ doc, pageCount, firstVisible, lastVisible, goTo, 
     if (status.current === 'paused') {
       plan.current = null;
       void load(firstVisible).then((n) => {
-        plan.current = { page: firstVisible, chunks: n.chunks };
+        plan.current = { page: firstVisible, chunks: n.chunks, carry: n.carry };
         index.current = 0;
         pausedOffset.current = 0;
         report();

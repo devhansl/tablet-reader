@@ -15,4 +15,3 @@ Thumbs.db
 
 # Private books in the project folder are never committed
 /*.pdf
-public/tts

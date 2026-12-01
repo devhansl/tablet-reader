@@ -7,7 +7,7 @@ import { BookmarkItem } from '../bookmarks/BookmarkItem';
 import { sortBookmarks } from '../bookmarks/bookmarkRepository';
 import type { InfoHorizontal, InfoItem, InfoPrefs, InfoVertical } from './infoOverlay';
 import type { VoicePrefs } from '../tts/voicePrefs';
-import { VoiceSettings } from '../tts/VoiceSettings';
+import { ReadAloudSettings } from '../tts/ReadAloudSettings';
 
 export function SidePanel({
   title,
@@ -225,7 +225,7 @@ export function ReaderSettingsPanel({ settings, info, onInfoChange, voice, onVoi
         )}
       </div>
       <InfoSettings info={info} onChange={onInfoChange} />
-      <VoiceSettings voice={voice} onChange={onVoiceChange} />
+      <ReadAloudSettings voice={voice} onChange={onVoiceChange} />
     </SidePanel>
   );
 }

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { PDFDocumentProxy } from '../pdf/pdfjs';
 import type { PlayResult, Speaker } from '../tts/speakers';
-import { locate, speechChunks, useReadAloud } from './readAloud';
+import { continuesOnNextPage, leadingSentence, locate, speechChunks, useReadAloud } from './readAloud';
 
 describe('speechChunks', () => {
   it('groups sentences, joins words hyphenated across lines and splits overlong sentences', () => {
@@ -17,6 +17,15 @@ describe('speechChunks', () => {
     // A short first chunk lets the voice start sooner.
     expect(speechChunks('Eins zwei. Drei vier. Fünf sechs.', 40, 10)).toEqual(['Eins zwei.', 'Drei vier. Fünf sechs.']);
     expect(speechChunks('   ')).toEqual([]);
+  });
+
+  it('recognises a sentence running onto the next page', () => {
+    expect(continuesOnNextPage('Er ging nach Hause.')).toBe(false);
+    expect(continuesOnNextPage('Er sagte: «Komm!»')).toBe(false);
+    expect(continuesOnNextPage('Er ging nach')).toBe(true);
+    expect(continuesOnNextPage('Er ging nach Hau-')).toBe(true);
+    expect(leadingSentence('se zurück. Dann schlief er.')).toBe('se zurück.'.length);
+    expect(leadingSentence('ohne Satzende')).toBe(0);
   });
 
   it('locates a time within the chunks of a page', () => {
@@ -50,13 +59,13 @@ function makeDoc(texts: Record<number, string | null>): PDFDocumentProxy {
  * A controllable voice: every chunk lasts 10 s; play() waits until the test lets it end
  * (finish()) or it is stopped.
  */
-function fakeSpeaker() {
+function fakeSpeaker(maxChunk = 6) {
   const plays: Array<{ text: string; offset: number }> = [];
   const prepared: string[] = [];
   let end: ((r: PlayResult) => void) | null = null;
   let position = 0;
   const speaker: Speaker = {
-    maxChunk: 6, // one sentence per chunk
+    maxChunk, // default: one sentence per chunk
     duration: () => 10,
     prepare: (text) => prepared.push(text),
     play: (text, offset) =>
@@ -71,7 +80,6 @@ function fakeSpeaker() {
       end = null;
       e?.('stopped');
     }),
-    release: vi.fn(),
   };
   return {
     speaker,
@@ -91,8 +99,8 @@ function fakeSpeaker() {
   };
 }
 
-function setup(texts: Record<number, string | null>, visible: [number, number] = [1, 1]) {
-  const fake = fakeSpeaker();
+function setup(texts: Record<number, string | null>, visible: [number, number] = [1, 1], maxChunk = 6) {
+  const fake = fakeSpeaker(maxChunk);
   const goTo = vi.fn();
   const onMessage = vi.fn();
   const doc = makeDoc(texts);
@@ -183,5 +191,29 @@ describe('useReadAloud', () => {
     act(() => t.result.current.toggle());
     expect(t.result.current.speaking).toBe(false);
     expect(t.speaker.stop).toHaveBeenCalled();
+  });
+});
+
+describe('reading across the page break', () => {
+  it('finishes a sentence and a hyphenated word from the next page – no cut, nothing read twice', async () => {
+    const t = setup({ 1: 'Eins. Der Satz geht wei-', 2: 'ter auf Seite zwei. Neuer Satz.' }, [1, 1], 40);
+    act(() => t.result.current.toggle());
+    await waitFor(() => expect(t.plays).toHaveLength(1));
+    await t.finish();
+    await waitFor(() => expect(t.plays).toHaveLength(2));
+    expect(t.plays[1]!.text).toBe('Der Satz geht weiter auf Seite zwei.');
+    // While the last sentence of page 1 is spoken, page 2's first sentence is already queued.
+    await waitFor(() => expect(t.prepared).toContain('Neuer Satz.'));
+    await t.finish();
+    await waitFor(() => expect(t.plays).toHaveLength(3));
+    expect(t.plays.map((p) => p.text)).toEqual(['Eins.', 'Der Satz geht weiter auf Seite zwei.', 'Neuer Satz.']);
+    expect(t.goTo).toHaveBeenCalledWith(2);
+  });
+
+  it('starting on a page reads it from its top', async () => {
+    const t = setup({ 1: 'Der Satz geht wei-', 2: 'ter hier. Und weiter.' }, [2, 2], 12);
+    act(() => t.result.current.toggle());
+    await waitFor(() => expect(t.plays).toHaveLength(1));
+    expect(t.plays[0]!.text).toBe('ter hier.');
   });
 });

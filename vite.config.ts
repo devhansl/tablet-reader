@@ -36,20 +36,16 @@ export default defineConfig({
         // App shell plus all pdf.js runtime assets (cmaps, fonts, wasm decoders, ICC profile),
         // so every PDF renders fully offline.
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,woff2,bcmap,pfb,ttf,wasm,icc}'],
-        // The natural voice (~95 MB) is downloaded only on request, into its own cache.
-        globIgnores: ['tts/**', 'voice-samples/**'],
         navigateFallback: 'index.html',
         // PDF.js worker is large; allow precaching it.
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         cleanupOutdatedCaches: true,
-        // Share target and cross-origin isolation (see the file).
+        // Share target (see the file).
         importScripts: ['sw-extensions.js'],
       },
       devOptions: { enabled: false },
     }),
   ],
-  // Dev server: cross-origin isolated like the installed app (there via public/sw-extensions.js).
-  server: { headers: { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' } },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],

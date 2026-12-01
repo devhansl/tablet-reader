@@ -19,6 +19,8 @@ async function start(container: HTMLElement) {
     console.error('Übernahme der Bibliothek fehlgeschlagen', error);
   }
   container.textContent = '';
+  // Downloadable voices were removed: free the storage they took on the device.
+  if (typeof caches !== 'undefined') void caches.delete('liesl-voice');
 
   // Silent request: granted by Chrome for installed apps and engaged sites.
   void requestPersistentStorage();

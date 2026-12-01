@@ -108,11 +108,42 @@ export function readingTextFrom(pieces: readonly TextPiece[], pageWidth: number,
     .join('\n\n');
 }
 
+/**
+ * Marked content of accessible ("tagged") PDFs that is not read aloud: picture captions,
+ * figures and artifacts (running headers/footers, page numbers, decorations).
+ */
+const NOT_READ = new Set(['Caption', 'Figure', 'Artifact']);
+
+/** pdf.js text items, with markers around tagged content when the PDF has them. */
+interface MarkedItem {
+  type?: string;
+  tag?: string;
+}
+
+/** Pieces outside picture captions, figures and artifacts (as far as the PDF marks them). */
+export function readablePieces<T>(items: ReadonlyArray<T | MarkedItem>): T[] {
+  const open: boolean[] = [];
+  const out: T[] = [];
+  for (const item of items) {
+    const marker = item as MarkedItem;
+    if (marker.type === 'beginMarkedContent' || marker.type === 'beginMarkedContentProps') {
+      open.push(NOT_READ.has(marker.tag ?? ''));
+      continue;
+    }
+    if (marker.type === 'endMarkedContent') {
+      open.pop();
+      continue;
+    }
+    if (!open.includes(true)) out.push(item as T);
+  }
+  return out;
+}
+
 async function pagePieces(doc: PDFDocumentProxy, pageNumber: number) {
   const page = await doc.getPage(pageNumber);
-  const content = await page.getTextContent();
+  const content = await page.getTextContent({ includeMarkedContent: true });
   const pieces: TextPiece[] = [];
-  for (const item of content.items) {
+  for (const item of readablePieces(content.items)) {
     if (!('str' in item)) continue;
     const [a, b, c, d, x, y] = item.transform as number[];
     pieces.push({ str: item.str, x: x!, y: y!, size: Math.hypot(c!, d!) || Math.hypot(a!, b!), width: item.width });
