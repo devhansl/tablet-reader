@@ -173,6 +173,11 @@ export default async function voiceTakeover(ctx) {
   const warm = Date.now() - again;
   check('voice: starts quickly once the voice is loaded', warm < 2500, `first sound after ${warm} ms`);
   await page.click('button[aria-label="Vorlesen beenden"]');
+  await r.showUi();
+  await page.click('button[aria-label="Leseeinstellungen"]');
+  const engine = await page.$eval('[data-testid="engine-info"]', (e) => e.textContent).catch(() => '');
+  check('voice: engine state shown – runs on several cores', /läuft · [2-9] Kerne/.test(engine), engine);
+  await page.click('button[aria-label="Leseeinstellungen schließen"]');
   await page.setOfflineMode(false);
   for (let i = 0; i < iconMisses; i++) {
     const at = ctx.errors.findIndex((e) => e.includes('ERR_INTERNET_DISCONNECTED'));

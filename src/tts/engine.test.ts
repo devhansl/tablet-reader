@@ -14,11 +14,17 @@ class FakeWorker {
   record = { init: { threads: undefined as unknown }, behaviour: '', terminated: false };
   constructor() {
     workers.push(this.record);
+    // A worker whose script runs reports at once; a blocked one stays silent.
+    const dead = plan[0] === 'dead';
+    setTimeout(() => {
+      if (!dead) this.onmessage?.({ data: { type: 'alive' } });
+    }, 1);
   }
   postMessage(msg: { type: string; threads?: unknown; id?: number }) {
     if (msg.type === 'init') {
       this.record.init.threads = msg.threads;
       this.record.behaviour = plan.shift() ?? 'ok';
+      if (this.record.behaviour === 'dead') return;
       setTimeout(() => {
         if (this.record.behaviour === 'ok') this.onmessage?.({ data: { type: 'ready', threads: msg.threads === 1 ? 1 : 4 } });
         if (this.record.behaviour === 'error') this.onmessage?.({ data: { type: 'error', message: 'Memory could not be allocated' } });
@@ -33,6 +39,9 @@ class FakeWorker {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('Worker', FakeWorker);
+  vi.stubGlobal('fetch', async () => ({ ok: true, text: async () => '// worker' }));
+  URL.createObjectURL = () => 'blob:worker';
+  URL.revokeObjectURL = () => {};
   workers.length = 0;
   vi.resetModules();
 });
@@ -64,6 +73,15 @@ describe('speech engine start', () => {
     expect(workers[1]!.init.threads).toBe(1);
     // The rest of the session stays with one core.
     expect(engineInfo()).toMatchObject({ state: 'ready', threads: 1 });
+  });
+
+  it('a worker script that is not allowed to start is reported in plain words', async () => {
+    plan = ['dead', 'dead'];
+    const { startEngine, engineInfo } = await import('./speakers');
+    const result = startEngine('thorsten-high').catch((e: Error) => e.message);
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect(await result).toBe('Das Worker-Skript startet nicht');
+    expect(engineInfo().state).toBe('failed');
   });
 
   it('reports why, when even one core fails', async () => {

@@ -8,11 +8,13 @@
  *               { type: 'init', runtime: { ortJs, ortMjs, ortWasm, piperJs, piperWasm, piperData } }
  *               { type: 'prepare', voice: { id, config, model } }   (load a voice ahead of time)
  *               { type: 'speak', id, voice: { id, config, model }, text, lengthScale }
- * Messages out: { type: 'step', step } (progress of init) | { type: 'ready', threads } | { type: 'audio', id, pcm, sampleRate } | { type: 'error', id?, message }
+ * Messages out: { type: 'alive' } (script started) | { type: 'step', step } (progress of init) | { type: 'ready', threads } | { type: 'audio', id, pcm, sampleRate } | { type: 'error', id?, message }
  */
 'use strict';
 
 const CACHE = 'liesl-voice';
+// Tell the app at once that the script runs (see ALIVE_TIMEOUT_MS in src/tts/speakers.ts).
+self.postMessage({ type: 'alive' });
 let onnx = null;
 let phonemizer = null; // { factory, wasm: WebAssembly.Module, data: ArrayBuffer }
 let voice = null; // { id, config, session }

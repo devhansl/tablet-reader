@@ -134,27 +134,60 @@ function shutDown() {
 }
 
 /** Starts the worker with a voice; resolves with the number of cores once a test word was spoken. */
-function boot(voiceId: string, threads: 'auto' | 1): Promise<number> {
+/**
+ * The worker runs from a blob URL: it then shares the page's security policy, so it may start
+ * in the cross-origin isolated page without headers of its own (Chrome on Android blocks a
+ * worker script without them).
+ */
+let workerSource: Promise<string> | null = null;
+async function workerUrl(): Promise<string> {
+  workerSource ??= fetch(`${import.meta.env.BASE_URL}tts-worker.js`).then((res) => {
+    if (!res.ok) throw new Error(`Worker-Skript nicht verfügbar (${res.status})`);
+    return res.text();
+  });
+  workerSource.catch(() => (workerSource = null));
+  return URL.createObjectURL(new Blob([await workerSource], { type: 'text/javascript' }));
+}
+
+/** The worker answers at once when its script runs; silence means it could not start. */
+const ALIVE_TIMEOUT_MS = 10_000;
+
+async function boot(voiceId: string, threads: 'auto' | 1): Promise<number> {
   shutDown();
   setInfo({ state: 'starting', step: 'Start', threads: threads === 1 ? 1 : undefined });
+  const url = await workerUrl();
   return new Promise<number>((resolve, reject) => {
-    const w = new Worker(`${import.meta.env.BASE_URL}tts-worker.js`);
+    const w = new Worker(url);
     worker = w;
+    let alive = false;
+    const aliveTimer = window.setTimeout(() => {
+      if (!alive) fail(new Error('Das Worker-Skript startet nicht'));
+    }, ALIVE_TIMEOUT_MS);
     const timeout = threads === 1 ? SINGLE_CORE_TIMEOUT_MS : MULTI_CORE_TIMEOUT_MS;
     const timer = window.setTimeout(() => fail(new Error(`Zeitüberschreitung beim Schritt „${info.step ?? 'Start'}“`)), timeout);
     let started = false;
     function fail(error: Error) {
       window.clearTimeout(timer);
+      window.clearTimeout(aliveTimer);
+      URL.revokeObjectURL(url);
       if (worker === w) shutDown();
       reject(error);
     }
-    w.onerror = (e) => fail(new Error(e.message || 'Worker-Fehler'));
+    w.onerror = (e) => {
+      e.preventDefault();
+      const where = e.filename ? ` (${e.filename.split('/').pop()}:${e.lineno})` : '';
+      fail(new Error(e.message ? `${e.message}${where}` : alive ? `Absturz der Sprach-Engine beim Schritt „${info.step ?? 'Start'}“` : 'Das Worker-Skript konnte nicht geladen werden'));
+    };
     w.onmessage = (e: MessageEvent) => {
       const msg = e.data as { type: string; id?: number; pcm?: Float32Array; sampleRate?: number; message?: string; threads?: number; step?: string };
-      if (msg.type === 'step') setInfo({ ...info, step: msg.step });
+      if (msg.type === 'alive') {
+        alive = true;
+        window.clearTimeout(aliveTimer);
+      } else if (msg.type === 'step') setInfo({ ...info, step: msg.step });
       else if (msg.type === 'ready') {
         started = true;
         window.clearTimeout(timer);
+        URL.revokeObjectURL(url);
         setInfo({ state: 'ready', threads: msg.threads ?? 1 });
         resolve(msg.threads ?? 1);
       } else if (msg.type === 'audio' && msg.id) {

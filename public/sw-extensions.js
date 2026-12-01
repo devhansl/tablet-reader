@@ -56,3 +56,19 @@ self.addEventListener('fetch', (event) => {
     })(),
   );
 });
+
+// Worker scripts fetched in the isolated page carry matching headers as well.
+self.addEventListener('fetch', (event) => {
+  const destination = event.request.destination;
+  if (event.request.method !== 'GET' || (destination !== 'worker' && destination !== 'sharedworker')) return;
+  if (new URL(event.request.url).origin !== self.location.origin) return;
+  event.respondWith(
+    (async () => {
+      const response = (await caches.match(event.request, { ignoreSearch: true })) || (await fetch(event.request));
+      const headers = new Headers(response.headers);
+      headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
+      headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+      return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+    })(),
+  );
+});
