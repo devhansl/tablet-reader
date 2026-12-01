@@ -9,6 +9,7 @@ import { Button, IconButton } from '../components/ui/Button';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { applyLibraryQuery, SHELF_ALL, SHELF_FAVORITES, SORT_LABELS, STATUS_LABELS, type SortKey, type StatusFilter } from '../library/query';
 import { ShelfBar } from '../library/components/ShelfBar';
+import { ContinueReading, lastUnfinished } from '../library/components/ContinueReading';
 import { ManageCollectionsDialog } from '../library/components/ManageCollectionsDialog';
 import { useLibraryPrefs, type LibraryView } from '../library/useLibraryPrefs';
 import { useImport } from '../library/useImport';
@@ -43,6 +44,8 @@ export function LibraryPage() {
     [books, search, shelf, prefs.status, prefs.sort, prefs.direction],
   );
   const editing = editingId ? books?.find((b) => b.id === editingId) : undefined;
+  // Shown only on the unfiltered library, so it never hides search results.
+  const continueBook = books && !search && shelf === SHELF_ALL && prefs.status === 'all' ? lastUnfinished(books) : null;
 
   const startImport = (files: FileList | null) => {
     if (files && files.length > 0 && !importer.state.running) void importer.run(Array.from(files));
@@ -95,6 +98,8 @@ export function LibraryPage() {
         subtitle={total === 0 ? 'Deine lokal gespeicherten Bücher' : total === 1 ? '1 Buch' : `${total} Bücher`}
         actions={importButton}
       />
+
+      {continueBook && <ContinueReading book={continueBook} />}
 
       {books && total > 0 && (
         <ShelfBar

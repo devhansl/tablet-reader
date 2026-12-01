@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable, type Table } from 'dexie';
-import type { Book, BookCover, BookFile, Bookmark, Collection, ReadingDay } from './types';
+import type { Book, BookCover, BookFile, Bookmark, Collection, PageBox, ReadingDay } from './types';
 
 /**
  * Books, PDF files and covers live in separate tables so that listing the
@@ -12,6 +12,7 @@ export class ReaderDatabase extends Dexie {
   bookmarks!: EntityTable<Bookmark, 'id'>;
   collections!: EntityTable<Collection, 'id'>;
   readingDays!: Table<ReadingDay, [string, string]>;
+  pageBoxes!: Table<PageBox, [string, number]>;
 
   constructor(name = 'folio') {
     super(name);
@@ -37,6 +38,8 @@ export class ReaderDatabase extends Dexie {
             book.readingTimeMs ??= 0;
           }),
       );
+    // v3: cache of the detected page content (margin detection), recomputable.
+    this.version(3).stores({ pageBoxes: '[bookId+page], bookId' });
   }
 }
 

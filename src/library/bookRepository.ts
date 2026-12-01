@@ -18,11 +18,12 @@ export async function setCover(id: string, blob: Blob, custom: boolean): Promise
 
 export async function deleteBook(id: string): Promise<void> {
   // Reading history (readingDays) is kept so statistics stay complete.
-  await db.transaction('rw', [db.books, db.files, db.covers, db.bookmarks], async () => {
+  await db.transaction('rw', [db.books, db.files, db.covers, db.bookmarks, db.pageBoxes], async () => {
     await db.books.delete(id);
     await db.files.delete(id);
     await db.covers.delete(id);
     await db.bookmarks.where('bookId').equals(id).delete();
+    await db.pageBoxes.where('bookId').equals(id).delete();
   });
 }
 

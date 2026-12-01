@@ -76,8 +76,16 @@ export async function restoreBackup(
   const result: RestoreResult = { booksAdded: 0, booksSkipped: 0, bookmarks: 0, collections: 0 };
 
   if (mode === 'replace') {
-    await db.transaction('rw', [db.books, db.files, db.covers, db.bookmarks, db.collections, db.readingDays], async () => {
-      await Promise.all([db.books.clear(), db.files.clear(), db.covers.clear(), db.bookmarks.clear(), db.collections.clear(), db.readingDays.clear()]);
+    await db.transaction('rw', [db.books, db.files, db.covers, db.bookmarks, db.collections, db.readingDays, db.pageBoxes], async () => {
+      await Promise.all([
+        db.books.clear(),
+        db.files.clear(),
+        db.covers.clear(),
+        db.bookmarks.clear(),
+        db.collections.clear(),
+        db.readingDays.clear(),
+        db.pageBoxes.clear(),
+      ]);
     });
   }
 

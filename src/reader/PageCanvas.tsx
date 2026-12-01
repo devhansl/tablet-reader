@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from '../pdf/pdfjs';
 import { contentShift, renderScaleFor } from './layout';
-import { centringOffset, getContentBox } from './contentBox';
+import { centringOffset, fitZoom, getContentBox } from './contentBox';
 
 interface PageCanvasProps {
   doc: PDFDocumentProxy;
@@ -26,6 +26,8 @@ interface PageCanvasProps {
   contentOffsetY?: number;
   /** Centre this page's detected content instead of using the given offsets. */
   autoCenter?: boolean;
+  /** Zoom this page so its detected content fills it (overrides contentZoom). */
+  autoFit?: boolean;
 }
 
 function isCancelled(error: unknown): boolean {
@@ -49,6 +51,7 @@ export const PageCanvas = memo(function PageCanvas({
   contentOffsetX = 0,
   contentOffsetY = 0,
   autoCenter = false,
+  autoFit = false,
 }: PageCanvasProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState<{ w: number; h: number } | null>(null);
@@ -60,12 +63,13 @@ export const PageCanvas = memo(function PageCanvas({
     let cancelled = false;
     let task: { cancel: () => void } | null = null;
     let pending: HTMLCanvasElement | null = null;
-    const zoom = Math.max(1, contentZoom);
+    let zoom = Math.max(1, contentZoom);
 
     // Instant feedback while zooming or moving: transform the current image so its content
     // lands where the new rendering will put it, until the sharp image is ready.
     const current = host.querySelector('canvas');
-    if (current?.dataset.zoom) {
+    // With automatic fitting the new zoom is not known yet either: leave the image as it is.
+    if (current?.dataset.zoom && !autoFit) {
       const w = host.offsetWidth;
       const h = host.offsetHeight;
       const zr = Number(current.dataset.zoom);
@@ -90,9 +94,11 @@ export const PageCanvas = memo(function PageCanvas({
 
       let offsetX = contentOffsetX;
       let offsetY = contentOffsetY;
-      if (autoCenter && zoom > 1) {
-        ({ x: offsetX, y: offsetY } = centringOffset(await getContentBox(doc, pageNumber), zoom));
+      if (autoFit || (autoCenter && zoom > 1)) {
+        const box = await getContentBox(doc, pageNumber);
         if (cancelled) return;
+        if (autoFit) zoom = fitZoom(box);
+        if (autoCenter) ({ x: offsetX, y: offsetY } = centringOffset(box, zoom));
       }
 
       const dpr = Math.min(window.devicePixelRatio || 1, 3);
@@ -141,7 +147,7 @@ export const PageCanvas = memo(function PageCanvas({
         pending.height = 0;
       }
     };
-  }, [doc, pageNumber, width, height, resolution, pagesOnScreen, contentZoom, contentOffsetX, contentOffsetY, autoCenter]);
+  }, [doc, pageNumber, width, height, resolution, pagesOnScreen, contentZoom, contentOffsetX, contentOffsetY, autoCenter, autoFit]);
 
   // Release the last canvas on unmount.
   useEffect(() => {

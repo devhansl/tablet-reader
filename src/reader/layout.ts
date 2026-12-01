@@ -7,6 +7,10 @@ export const DEFAULT_READER_SETTINGS: ReaderSettings = {
   pageTheme: 'original',
   flipSpeed: 'normal',
   autoHideUi: true,
+  pageTransition: 'flip',
+  sepiaStrength: 0.4,
+  nightBrightness: 0.9,
+  pageFit: false,
   pageZoom: 1,
   pageOffsetX: 0,
   pageOffsetY: 0,
@@ -22,17 +26,22 @@ export const PAGE_ZOOM_STEP = 0.05;
  * (resolved later from the detected content) or the section for all pages.
  */
 export interface ResolvedOffset extends PageOffset {
+  /** Centre the detected content (offset computed when rendering). */
   auto: boolean;
+  /** Zoom this page so its content fills it (removes margins automatically). */
+  fit: boolean;
 }
 
 export function resolvePageOffset(
-  settings: Pick<ReaderSettings, 'pageAlign' | 'pageOffsets' | 'pageOffsetX' | 'pageOffsetY'>,
+  settings: Pick<ReaderSettings, 'pageAlign' | 'pageOffsets' | 'pageOffsetX' | 'pageOffsetY'> & { pageFit?: boolean },
   page: number,
 ): ResolvedOffset {
+  const fit = settings.pageFit ?? false;
   const own = settings.pageOffsets[String(page)];
-  if (own) return { ...own, auto: false };
-  if (settings.pageAlign === 'auto') return { x: 0, y: 0, auto: true };
-  return { x: settings.pageOffsetX, y: settings.pageOffsetY, auto: false };
+  if (own) return { ...own, auto: false, fit };
+  // Fitting always centres the content; otherwise the chosen alignment decides.
+  if (fit || settings.pageAlign === 'auto') return { x: 0, y: 0, auto: true, fit };
+  return { x: settings.pageOffsetX, y: settings.pageOffsetY, auto: false, fit };
 }
 
 /** Arrow-button step for the page section (20 steps from edge to edge). */
@@ -59,20 +68,23 @@ export function clamp(value: number, min: number, max: number): number {
 
 /**
  * Complete settings for a book: stored values win, missing options get defaults.
- * Without a stored mode, landscape opens the realistic book, portrait a single page.
+ * Without a stored mode, landscape opens double pages, portrait a single page.
+ * The former realistic book mode ('book') continues as double pages.
  */
 export function resolveSettings(stored: Partial<ReaderSettings> | undefined, landscape: boolean): ReaderSettings {
-  return { ...DEFAULT_READER_SETTINGS, mode: landscape ? 'book' : 'single', ...stored };
+  const merged = { ...DEFAULT_READER_SETTINGS, mode: landscape ? 'double' : 'single', ...stored } as ReaderSettings;
+  if ((merged.mode as string) === 'book') merged.mode = 'double';
+  return merged;
 }
 
-/** Modes with the page-flip animation (realistic book and plain double pages). */
-export function isFlipMode(mode: ReaderMode): mode is 'book' | 'double' {
-  return mode === 'book' || mode === 'double';
+/** Double pages with the page-turn animation (otherwise they slide). */
+export function usesFlip(settings: Pick<ReaderSettings, 'mode' | 'pageTransition'>): boolean {
+  return settings.mode === 'double' && settings.pageTransition === 'flip';
 }
 
-/** Modes in which the view itself owns the reading position (no page groups). */
-export function isSelfPaging(mode: ReaderMode): mode is 'scroll' | 'book' | 'double' {
-  return mode === 'scroll' || isFlipMode(mode);
+/** The view itself owns the reading position (continuous scrolling, page-turn view). */
+export function isSelfPaging(settings: Pick<ReaderSettings, 'mode' | 'pageTransition'>): boolean {
+  return settings.mode === 'scroll' || usesFlip(settings);
 }
 
 /**

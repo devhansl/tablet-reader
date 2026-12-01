@@ -1,31 +1,27 @@
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { PageFlip, type FlipCorner, type PageRect } from 'page-flip';
 import type { PDFDocumentProxy } from '../pdf/pdfjs';
 import { useElementSize } from './hooks';
 import { PageCanvas } from './PageCanvas';
 import type { ResolvedOffset } from './layout';
-import { PLAIN_MARGIN, bookState, computeBookSize, pageSide, stackShadow, stackWidths, visiblePages, visibleSpan } from './bookLayout';
+import { computeFlipSize, pageSide, singlePageShift, visiblePages } from './flipLayout';
 
-export interface BookHandle {
+export interface FlipHandle {
   next: () => void;
   prev: () => void;
   goTo: (page: number) => void;
 }
 
-/** 'book': realistic book (cover board, page stacks, paper). 'plain': double pages with the same page flip. */
-export type FlipVariant = 'book' | 'plain';
-
-interface BookViewProps {
-  ref?: Ref<BookHandle>;
+interface FlipViewProps {
+  ref?: Ref<FlipHandle>;
   doc: PDFDocumentProxy;
   pageCount: number;
   aspect: number;
   initialPage: number;
-  variant: FlipVariant;
-  /** Plain variant: first page on its own (the book variant always has a cover). */
+  /** First page on its own (centred, like a title page). */
   coverSingle: boolean;
-  /** Page zoom (crops margins), applied inside each page. */
+  /** Page zoom for the document (crops margins). */
   pageZoom: number;
   /** Section of each page (own adjustment, automatic centring or the section for all pages). */
   pageOffset: (page: number) => ResolvedOffset;
@@ -39,10 +35,6 @@ interface BookViewProps {
 const RENDER_BEHIND = 2;
 const RENDER_AHEAD = 3;
 const EDGE_ZONE = 0.25;
-/** Cover board overhang around the page block. */
-const BOARD_SIDE = 12;
-const BOARD_TOP = 10;
-const BOARD_BOTTOM = 12;
 
 /**
  * StPageFlip 2.0.7 computes the start point of flipNext/flipPrev without the
@@ -63,49 +55,30 @@ function patchFlipCorners(flip: PageFlip): void {
   controller.flipPrev = (corner) => controller.flip(point('left', corner));
 }
 
-function createPageElements(pageCount: number, portrait: boolean, variant: FlipVariant, coverSingle: boolean): HTMLElement[] {
+function createPageElements(pageCount: number, coverSingle: boolean): HTMLElement[] {
   return Array.from({ length: pageCount }, (_, i) => {
     const page = document.createElement('div');
-    page.className = variant === 'book' ? 'book-page' : 'book-page book-page--plain';
-    page.dataset.side = pageSide(i, portrait, coverSingle);
-    if (i === 0 && coverSingle && variant === 'book') page.dataset.cover = 'front';
+    page.className = 'flip-page';
+    page.dataset.side = pageSide(i, coverSingle);
     const content = document.createElement('div');
-    content.className = 'book-page__content';
+    content.className = 'flip-page__content';
     const shade = document.createElement('div');
-    shade.className = 'book-page__shade';
+    shade.className = 'flip-page__shade';
     page.append(content, shade);
     return page;
   });
 }
 
 /**
- * Page-flip view (StPageFlip, HTML mode). All page elements are cheap empty
- * divs; PDF canvases are only rendered (via portals) around the current spread.
+ * Double pages with a page-turn animation (StPageFlip, HTML mode). All page
+ * elements are cheap empty divs; PDF canvases are only rendered (via portals)
+ * around the current spread.
  */
-export function BookView({
-  ref,
-  doc,
-  pageCount,
-  aspect,
-  initialPage,
-  variant,
-  coverSingle: coverSingleProp,
-  pageZoom,
-  pageOffset,
-  flipTime,
-  onPageChange,
-  onToggleUi,
-}: BookViewProps) {
-  const isBook = variant === 'book';
-  const coverSingle = isBook || coverSingleProp;
+export function FlipView({ ref, doc, pageCount, aspect, initialPage, coverSingle, pageZoom, pageOffset, flipTime, onPageChange, onToggleUi }: FlipViewProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const flipHostRef = useRef<HTMLDivElement>(null);
   const size = useElementSize(viewportRef);
-  const { pageWidth, pageHeight, portrait } = useMemo(
-    () =>
-      computeBookSize(size.width, size.height, aspect, isBook ? {} : { forceSpread: true, sideMargin: PLAIN_MARGIN, verticalMargin: PLAIN_MARGIN }),
-    [size.width, size.height, aspect, isBook],
-  );
+  const { pageWidth, pageHeight } = useMemo(() => computeFlipSize(size.width, size.height, aspect), [size.width, size.height, aspect]);
 
   const flipRef = useRef<PageFlip | null>(null);
   const indexRef = useRef(Math.max(0, initialPage - 1));
@@ -121,10 +94,10 @@ export function BookView({
     const mount = document.createElement('div');
     mount.className = 'book-flip';
     // Inline: page-flip's own stylesheet sets `.stf__parent { position: relative }`, which
-    // would shrink the container to one page height and pin the book to the top edge.
+    // would shrink the container to one page height and pin the pages to the top edge.
     Object.assign(mount.style, { position: 'absolute', inset: '0' });
     host.appendChild(mount);
-    const pages = createPageElements(pageCount, portrait, variant, coverSingle);
+    const pages = createPageElements(pageCount, coverSingle);
 
     const flip = new PageFlip(mount, {
       startPage: Math.min(indexRef.current, pageCount - 1),
@@ -132,11 +105,10 @@ export function BookView({
       width: pageWidth,
       height: pageHeight,
       showCover: coverSingle,
-      // The double-page mode always shows a spread; the book may fall back to one page.
-      usePortrait: isBook,
+      usePortrait: false,
       autoSize: false,
       drawShadow: true,
-      maxShadowOpacity: isBook ? 0.5 : 0.35,
+      maxShadowOpacity: 0.3,
       flippingTime: flipTime,
       mobileScrollSupport: false,
       useMouseEvents: true,
@@ -164,7 +136,7 @@ export function BookView({
       flip.destroy();
       mount.remove();
     };
-  }, [doc, pageCount, pageWidth, pageHeight, portrait, flipTime, variant, coverSingle, isBook]);
+  }, [doc, pageCount, pageWidth, pageHeight, flipTime, coverSingle]);
 
   useImperativeHandle(
     ref,
@@ -187,7 +159,7 @@ export function BookView({
     [pageCount],
   );
 
-  const { first, last } = visiblePages(index, pageCount, portrait, coverSingle);
+  const { first, last } = visiblePages(index, pageCount, coverSingle);
   const onPageChangeRef = useRef(onPageChange);
   useEffect(() => {
     onPageChangeRef.current = onPageChange;
@@ -215,9 +187,17 @@ export function BookView({
     }, 0);
   };
 
-  const state = isBook ? bookState(first, last, pageCount, portrait) : 'open';
-  const span = bounds ? visibleSpan(bounds, state, portrait) : null;
-  const spine = bounds && !portrait && state === 'open' ? bounds.left + bounds.pageWidth : null;
+  // A page standing alone (title page, single last page) is centred instead of leaving a gap.
+  const shift = singlePageShift(first, last, coverSingle) * pageWidth;
+  const single = first === last;
+  const sheet = bounds
+    ? {
+        left: bounds.left + (single ? (pageSide(first - 1, coverSingle) === 'right' ? bounds.pageWidth : 0) : 0),
+        width: single ? bounds.pageWidth : bounds.width,
+        top: bounds.top,
+        height: bounds.height,
+      }
+    : null;
 
   const windowStart = Math.max(1, first - RENDER_BEHIND);
   const windowEnd = Math.min(pageCount, last + RENDER_AHEAD);
@@ -227,80 +207,39 @@ export function BookView({
   return (
     <div
       ref={viewportRef}
-      className={`absolute inset-0 touch-none overflow-hidden select-none ${isBook ? 'book-surface' : ''}`}
+      className="absolute inset-0 touch-none overflow-hidden select-none"
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}
-      data-testid="book-view"
-      data-variant={variant}
+      data-testid="flip-view"
     >
-      {bounds && span && (isBook ? <BookDecoration bounds={bounds} span={span} spine={spine} first={first} last={last} pageCount={pageCount} /> : <PlainDecoration bounds={bounds} span={span} />)}
-      <div ref={flipHostRef} className="absolute inset-0" />
-      {isBook && bounds && span && (
-        <div
-          aria-hidden="true"
-          className="book-light pointer-events-none absolute"
-          style={{ left: span.left, width: span.right - span.left, top: bounds.top, height: bounds.height }}
-        />
-      )}
+      <div className="absolute inset-0 transition-transform duration-300 ease-out" style={{ transform: `translateX(${shift}px)` }} data-testid="flip-stage">
+        {sheet && <div aria-hidden="true" className="flip-sheet pointer-events-none absolute" style={sheet} />}
+        <div ref={flipHostRef} className="absolute inset-0" />
+      </div>
       {contentEls.length === pageCount &&
         rendered.map((p) => {
           const target = contentEls[p - 1];
+          const offset = pageOffset(p);
           return target
             ? createPortal(
-                <PageCanvas doc={doc} pageNumber={p} width={pageWidth} height={pageHeight} pagesOnScreen={rendered.length} contentZoom={pageZoom} contentOffsetX={pageOffset(p).x} contentOffsetY={pageOffset(p).y} autoCenter={pageOffset(p).auto} flat />,
+                <PageCanvas
+                  doc={doc}
+                  pageNumber={p}
+                  width={pageWidth}
+                  height={pageHeight}
+                  pagesOnScreen={rendered.length}
+                  contentZoom={pageZoom}
+                  contentOffsetX={offset.x}
+                  contentOffsetY={offset.y}
+                  autoCenter={offset.auto}
+                  autoFit={offset.fit}
+                  flat
+                />,
                 target,
                 `page-${p}`,
               )
             : null;
         })}
     </div>
-  );
-}
-
-interface DecorationProps {
-  bounds: PageRect;
-  span: { left: number; right: number };
-}
-
-/** Cover board, page blocks with visible edges (read pages left, unread right). */
-function BookDecoration({ bounds, span, spine, first, last, pageCount }: DecorationProps & { spine: number | null; first: number; last: number; pageCount: number }) {
-  const stacks = stackWidths(first, last, pageCount);
-  const left = stackShadow(stacks.left, -1);
-  const right = stackShadow(stacks.right, 1);
-  const blocks: { from: number; to: number; shadow: string }[] =
-    spine !== null
-      ? [
-          { from: span.left, to: spine, shadow: left },
-          { from: spine, to: span.right, shadow: right },
-        ]
-      : [{ from: span.left, to: span.right, shadow: [left, right].filter((s) => s !== 'none').join(', ') || 'none' }];
-  const depth = Math.max(stacks.left, stacks.right) * 0.42;
-  const board: CSSProperties = {
-    left: span.left - stacks.left - BOARD_SIDE,
-    width: span.right - span.left + stacks.left + stacks.right + BOARD_SIDE * 2,
-    top: bounds.top - BOARD_TOP,
-    height: bounds.height + depth + BOARD_TOP + BOARD_BOTTOM,
-  };
-
-  return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-      <div className="book-board" style={board}>
-        {spine !== null && <div className="book-board__spine" style={{ left: spine - (board.left as number) - 9 }} />}
-      </div>
-      {blocks.map((b, i) => (
-        <div key={i} className="book-block" style={{ left: b.from, width: b.to - b.from, top: bounds.top, height: bounds.height, boxShadow: b.shadow }} />
-      ))}
-    </div>
-  );
-}
-
-/** Plain double pages: one soft shadow under the visible sheets. */
-function PlainDecoration({ bounds, span }: DecorationProps) {
-  return (
-    <div
-      aria-hidden="true"
-      className="flip-sheet pointer-events-none absolute"
-      style={{ left: span.left, width: span.right - span.left, top: bounds.top, height: bounds.height }}
-    />
   );
 }

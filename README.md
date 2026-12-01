@@ -19,6 +19,7 @@ Die PDFs werden nur im Browser des Geräts gespeichert, nie hochgeladen. Neue Ve
 npm install
 npm run dev        # Entwicklungsserver unter http://localhost:5173 (auch im LAN erreichbar)
 npm test           # Unit- und Komponententests (Vitest)
+npm run test:e2e   # Browser-Tests (Build + Chrome mit Tablet-Emulation; CHROME_PATH optional)
 npm run build      # Typprüfung + Produktions-Build nach dist/
 npm run preview    # Build lokal ausliefern
 ```

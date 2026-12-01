@@ -112,6 +112,18 @@ describe('LibraryPage', () => {
     expect(await db.books.count()).toBe(3);
   });
 
+  it('shows the last unfinished book as "Weiterlesen" on top, hidden while searching', async () => {
+    const user = userEvent.setup();
+    await seed();
+    renderPage();
+    const card = await screen.findByRole('region', { name: 'Weiterlesen' });
+    // Gamma was read later but is finished; Alpha is the book in progress.
+    expect(within(card).getByRole('link')).toHaveAttribute('href', '/lesen/a');
+    expect(card).toHaveTextContent('Seite 40 von 100 · 40 %');
+    await user.type(screen.getByRole('searchbox'), 'beta');
+    expect(screen.queryByRole('region', { name: 'Weiterlesen' })).not.toBeInTheDocument();
+  });
+
   it('edits metadata and deletes a book', async () => {
     const user = userEvent.setup();
     await seed();

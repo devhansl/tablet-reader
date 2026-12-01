@@ -14,7 +14,8 @@
     "generate-pwa-assets": "pwa-assets-generator",
     "build:pages": "tsc -b && vite build --base=/tablet-reader/ && node scripts/pages-fallback.mjs",
     "prebuild:pages": "node scripts/copy-pdfjs-assets.mjs",
-    "deploy": "npm run build:pages && node scripts/deploy-pages.mjs"
+    "deploy": "npm run build:pages && node scripts/deploy-pages.mjs",
+    "test:e2e": "npm run build && node tests/e2e/run.mjs"
   },
   "dependencies": {
     "dexie": "^4.4.7",
@@ -38,6 +39,7 @@
     "@vitejs/plugin-react": "^6.3.0",
     "fake-indexeddb": "^6.2.8",
     "jsdom": "^31.0.1",
+    "puppeteer-core": "^25.19.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",

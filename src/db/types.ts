@@ -1,5 +1,7 @@
-export type ReaderMode = 'single' | 'double' | 'multi' | 'scroll' | 'book';
-export type PageTheme = 'original' | 'sepia' | 'dark';
+export type ReaderMode = 'single' | 'double' | 'multi' | 'scroll';
+export type PageTheme = 'original' | 'paper' | 'sepia' | 'dark';
+/** Double pages: page-turn animation or a plain horizontal slide. */
+export type PageTransition = 'flip' | 'slide';
 export type FlipSpeed = 'fast' | 'normal' | 'slow';
 /** 'all': one section for every page; 'auto': each page's content is centred automatically. */
 export type PageAlign = 'all' | 'auto';
@@ -17,8 +19,16 @@ export interface ReaderSettings {
   multiCount: 3 | 4 | 6;
   /** Colour treatment of the PDF pages. */
   pageTheme: PageTheme;
-  /** Book mode: duration of the page-turn animation. */
+  /** Double pages: duration of the page-turn animation. */
   flipSpeed: FlipSpeed;
+  /** Double pages: page-turn animation or sliding. */
+  pageTransition: PageTransition;
+  /** Sepia strength, 0.05 (barely) … 1 (strong). */
+  sepiaStrength: number;
+  /** Night mode brightness, 0.5 … 1. */
+  nightBrightness: number;
+  /** Zoom each page automatically so its content fills the page (removes margins). */
+  pageFit: boolean;
   /** Hide the toolbars automatically when turning pages. */
   autoHideUi: boolean;
   /** Page zoom for the whole document (1 = fit); crops wide margins in every mode. */
@@ -89,6 +99,16 @@ export interface Collection {
   id: string;
   name: string;
   createdAt: number;
+}
+
+/** Detected content area of a page (cached result of the margin detection). */
+export interface PageBox {
+  bookId: string;
+  page: number;
+  /** Detection algorithm version; other versions are recomputed. */
+  v: number;
+  /** Fractions of the page (0..1), null for blank pages. */
+  box: { left: number; top: number; right: number; bottom: number } | null;
 }
 
 /** Reading activity aggregated per book and local calendar day (YYYY-MM-DD). */

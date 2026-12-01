@@ -6,7 +6,6 @@ import {
   BookmarkCheck,
   BookMarked,
   BookOpen,
-  BookOpenText,
   ChevronLeft,
   ChevronRight,
   GalleryThumbnails,
@@ -19,6 +18,8 @@ import {
   ZoomIn,
   ZoomOut,
   Move,
+  Search,
+  Crop,
   Sun,
 } from 'lucide-react';
 import type { PageAlign, PageOffset, ReaderMode, ReaderSettings } from '../db/types';
@@ -32,7 +33,6 @@ import type { WakeLockState } from './useWakeLock';
 const PAGE_ZOOM_BUTTON_STEP = 0.1;
 
 const MODE_OPTIONS = [
-  { value: 'book' as ReaderMode, label: 'Buchmodus', icon: BookOpenText },
   { value: 'single' as ReaderMode, label: 'Einzelseite', icon: RectangleVertical },
   { value: 'double' as ReaderMode, label: 'Doppelseite', icon: BookOpen },
   { value: 'multi' as ReaderMode, label: 'Mehrseitig', icon: LayoutGrid },
@@ -52,6 +52,7 @@ interface TopBarProps {
   onOpenBookmarks: () => void;
   onOpenOverview: () => void;
   onOpenSettings: () => void;
+  onOpenSearch: () => void;
   fullscreen: { supported: boolean; active: boolean; toggle: () => void };
   /** "Always on": keep the display awake while reading. */
   wakeLock: WakeLockState;
@@ -85,6 +86,7 @@ export function ReaderTopBar(props: TopBarProps) {
         onClick={props.onToggleBookmark}
       />
       <IconButton icon={BookMarked} label="Lesezeichen anzeigen" onClick={props.onOpenBookmarks} />
+      <IconButton icon={Search} label="Im Buch suchen" onClick={props.onOpenSearch} />
       <div className="mx-1 h-8 w-px shrink-0 bg-border" />
       <SegmentedControl label="Ansichtsmodus" value={settings.mode} options={MODE_OPTIONS} onChange={(mode) => onSettingsChange({ mode })} iconOnly />
       <IconButton icon={GalleryThumbnails} label="Seitenübersicht" onClick={props.onOpenOverview} />
@@ -121,6 +123,8 @@ interface BottomBarProps {
   progress: number;
   /** Page zoom for the whole document (1 = fit), works in every mode. */
   pageZoom: number;
+  /** Margins are removed automatically (each page zoomed to its content). */
+  pageFit: boolean;
   /** Section of the zoomed pages (-1..1 per axis), the same for every page. */
   /** Section settings (mode, section for all pages, single-page adjustments). */
   section: { align: PageAlign; offsetX: number; offsetY: number; offsets: Record<string, PageOffset> };
@@ -129,7 +133,7 @@ interface BottomBarProps {
   doc: PDFDocumentProxy;
   /** width / height of the pages (for the section mini page). */
   aspect: number;
-  onPageViewChange: (patch: SectionPatch & { pageZoom?: number }) => void;
+  onPageViewChange: (patch: SectionPatch & { pageZoom?: number; pageFit?: boolean }) => void;
   canPrev: boolean;
   canNext: boolean;
   onPrev: () => void;
@@ -141,7 +145,8 @@ export function ReaderBottomBar(props: BottomBarProps) {
   const { visible, firstPage, lastPage, pageCount, progress, pageZoom, canPrev, canNext, onPrev, onNext, onGoTo } = props;
   const onPageZoomChange = (zoom: number) => props.onPageViewChange({ pageZoom: zoom });
   const [sectionOpen, setSectionOpen] = useState(false);
-  const canMove = pageZoom > PAGE_ZOOM_MIN;
+  const fit = props.pageFit;
+  const canMove = pageZoom > PAGE_ZOOM_MIN && !fit;
   useEffect(() => {
     if (!visible || !canMove) setSectionOpen(false);
   }, [visible, canMove]);
@@ -217,10 +222,18 @@ export function ReaderBottomBar(props: BottomBarProps) {
       <div className="mx-1 h-8 w-px shrink-0 bg-border" />
       <div className="relative flex shrink-0 items-center" role="group" aria-label="Seitenzoom">
         <IconButton
+          icon={Crop}
+          label="Ränder automatisch entfernen"
+          title={fit ? 'Ränder automatisch entfernen: ein' : 'Ränder automatisch entfernen'}
+          aria-pressed={fit}
+          active={fit}
+          onClick={() => props.onPageViewChange({ pageFit: !fit })}
+        />
+        <IconButton
           icon={ZoomOut}
           label="Seite verkleinern"
           onClick={() => onPageZoomChange(pageZoom - PAGE_ZOOM_BUTTON_STEP)}
-          disabled={pageZoom <= PAGE_ZOOM_MIN}
+          disabled={fit || pageZoom <= PAGE_ZOOM_MIN}
         />
         <input
           type="range"
@@ -229,30 +242,31 @@ export function ReaderBottomBar(props: BottomBarProps) {
           step={PAGE_ZOOM_STEP}
           value={pageZoom}
           aria-label="Seitenzoom"
-          aria-valuetext={`${zoomPercent} %`}
-          className="h-11 w-28 cursor-pointer accent-[var(--c-accent)] lg:w-36"
+          aria-valuetext={fit ? 'automatisch' : `${zoomPercent} %`}
+          disabled={fit}
+          className="h-11 w-28 cursor-pointer accent-[var(--c-accent)] disabled:opacity-35 lg:w-36"
           onChange={(e) => onPageZoomChange(Number(e.target.value))}
         />
         <IconButton
           icon={ZoomIn}
           label="Seite vergrößern"
           onClick={() => onPageZoomChange(pageZoom + PAGE_ZOOM_BUTTON_STEP)}
-          disabled={pageZoom >= PAGE_ZOOM_MAX}
+          disabled={fit || pageZoom >= PAGE_ZOOM_MAX}
         />
         <button
           type="button"
-          onClick={() => props.onPageViewChange({ pageZoom: 1, pageOffsetX: 0, pageOffsetY: 0 })}
+          onClick={() => props.onPageViewChange({ pageZoom: 1, pageOffsetX: 0, pageOffsetY: 0, pageFit: false })}
           title="Seitenzoom zurücksetzen"
-          aria-label={`Seitenzoom ${zoomPercent} %, zurücksetzen`}
+          aria-label={fit ? 'Seitenzoom automatisch, zurücksetzen' : `Seitenzoom ${zoomPercent} %, zurücksetzen`}
           className="h-10 w-14 shrink-0 rounded-full text-sm tabular-nums hover:bg-surface-2"
         >
-          {zoomPercent} %
+          {fit ? 'Auto' : `${zoomPercent} %`}
         </button>
         <span data-section-toggle className="contents">
           <IconButton
             icon={Move}
             label="Ausschnitt verschieben"
-            title={canMove ? 'Ausschnitt verschieben' : 'Zum Verschieben erst vergrößern'}
+            title={fit ? 'Beim automatischen Randentfernen nicht nötig' : canMove ? 'Ausschnitt verschieben' : 'Zum Verschieben erst vergrößern'}
             active={sectionOpen}
             aria-expanded={sectionOpen}
             disabled={!canMove}

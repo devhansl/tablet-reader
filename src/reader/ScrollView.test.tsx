@@ -32,7 +32,7 @@ describe('ScrollView position', () => {
     viewportWidth = 1400;
     const onPageChange = vi.fn();
     render(
-      <ScrollView doc={doc} pageCount={50} aspect={0.75} initialPage={20} pageZoom={1} pageOffset={() => ({ x: 0, y: 0, auto: false })} onPageChange={onPageChange} onToggleUi={() => {}} onZoomChange={() => {}} />,
+      <ScrollView doc={doc} pageCount={50} aspect={0.75} initialPage={20} pageZoom={1} pageOffset={() => ({ x: 0, y: 0, auto: false, fit: false })} onPageChange={onPageChange} onToggleUi={() => {}} onZoomChange={() => {}} />,
     );
     // Width 1400 -> page width 1100 (capped), height 1466.7, stride 1482.7.
     expect(onPageChange).toHaveBeenLastCalledWith(20, expect.any(Number));

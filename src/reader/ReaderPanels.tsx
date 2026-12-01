@@ -1,12 +1,12 @@
 import { useEffect, type ReactNode } from 'react';
 import { BookmarkPlus, X } from 'lucide-react';
-import type { Bookmark, FlipSpeed, PageTheme, ReaderSettings } from '../db/types';
+import type { Bookmark, FlipSpeed, PageTheme, PageTransition, ReaderSettings } from '../db/types';
 import { Button, IconButton } from '../components/ui/Button';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { BookmarkItem } from '../bookmarks/BookmarkItem';
 import { sortBookmarks } from '../bookmarks/bookmarkRepository';
 
-function SidePanel({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function SidePanel({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -69,8 +69,13 @@ export function BookmarksPanel({ bookmarks, currentPage, currentBookmarked, onAd
 
 const PAGE_THEMES = [
   { value: 'original' as PageTheme, label: 'Original' },
+  { value: 'paper' as PageTheme, label: 'Papier' },
   { value: 'sepia' as PageTheme, label: 'Sepia' },
   { value: 'dark' as PageTheme, label: 'Nacht' },
+];
+const TRANSITIONS = [
+  { value: 'flip' as PageTransition, label: 'Blättern' },
+  { value: 'slide' as PageTransition, label: 'Sliden' },
 ];
 const FLIP_SPEEDS = [
   { value: 'fast' as FlipSpeed, label: 'Schnell' },
@@ -91,6 +96,45 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
         {hint && <div className="text-sm text-muted">{hint}</div>}
       </div>
       {children}
+    </div>
+  );
+}
+
+function Slider({
+  label,
+  min,
+  max,
+  value,
+  left,
+  right,
+  onChange,
+}: {
+  label: string;
+  min: number;
+  max: number;
+  value: number;
+  left: string;
+  right: string;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <div className="pt-2">
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={0.01}
+        value={value}
+        aria-label={label}
+        aria-valuetext={`${Math.round(((value - min) / (max - min)) * 100)} %`}
+        className="h-10 w-full cursor-pointer accent-[var(--c-accent)]"
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+      <div className="flex justify-between text-xs text-muted">
+        <span>{left}</span>
+        <span>{label}</span>
+        <span>{right}</span>
+      </div>
     </div>
   );
 }
@@ -120,8 +164,30 @@ export function ReaderSettingsPanel({ settings, onChange, onClose }: SettingsPan
     <SidePanel title="Leseeinstellungen" onClose={onClose}>
       <p className="px-6 pt-5 text-sm text-muted">Die Einstellungen gelten für dieses Buch.</p>
       <div className="divide-y divide-border">
-        <Row label="Seitenfarbe" hint="Sepia schont die Augen, Nacht invertiert die Seiten.">
+        <Row label="Seitenfarbe" hint="Papier wirkt wie mattes Buchpapier, Sepia schont die Augen, Nacht invertiert die Seiten.">
           <SegmentedControl label="Seitenfarbe" value={settings.pageTheme} options={PAGE_THEMES} onChange={(pageTheme) => onChange({ pageTheme })} />
+          {settings.pageTheme === 'sepia' && (
+            <Slider
+              label="Sepia-Stärke"
+              min={0.05}
+              max={1}
+              value={settings.sepiaStrength}
+              left="kaum"
+              right="kräftig"
+              onChange={(sepiaStrength) => onChange({ sepiaStrength })}
+            />
+          )}
+          {settings.pageTheme === 'dark' && (
+            <Slider
+              label="Helligkeit"
+              min={0.5}
+              max={1}
+              value={settings.nightBrightness}
+              left="dunkel"
+              right="hell"
+              onChange={(nightBrightness) => onChange({ nightBrightness })}
+            />
+          )}
         </Row>
         <Switch label="Leisten beim Blättern ausblenden" checked={settings.autoHideUi} onChange={(autoHideUi) => onChange({ autoHideUi })} />
         {settings.mode === 'double' && (
@@ -137,7 +203,12 @@ export function ReaderSettingsPanel({ settings, onChange, onClose }: SettingsPan
             />
           </Row>
         )}
-        {(settings.mode === 'book' || settings.mode === 'double') && (
+        {settings.mode === 'double' && (
+          <Row label="Seitenwechsel" hint="Blättern wie in einem Buch oder einfaches Sliden.">
+            <SegmentedControl label="Seitenwechsel" value={settings.pageTransition} options={TRANSITIONS} onChange={(pageTransition) => onChange({ pageTransition })} />
+          </Row>
+        )}
+        {settings.mode === 'double' && settings.pageTransition === 'flip' && (
           <Row label="Blättergeschwindigkeit">
             <SegmentedControl label="Blättergeschwindigkeit" value={settings.flipSpeed} options={FLIP_SPEEDS} onChange={(flipSpeed) => onChange({ flipSpeed })} />
           </Row>

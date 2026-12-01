@@ -15,7 +15,17 @@ vi.mock('../pdf/pdfjs', () => {
     render: () => ({ promise: Promise.resolve(), cancel: () => {} }),
   };
   return {
-    openPdfBlob: async () => ({ numPages: PAGE_COUNT, getPage: async () => page }),
+    openPdfBlob: async () => ({
+      numPages: PAGE_COUNT,
+      getPage: async (n: number) => ({
+        ...page,
+        getTextContent: async () => ({ items: [{ str: n === 7 ? 'Hier liegt der Schatz.' : `Gewoehnlicher Text ${n}`, hasEOL: false }] }),
+      }),
+      getOutline: async () => [
+        { title: 'Kapitel Eins', dest: [0], items: [] },
+        { title: 'Kapitel Zwei', dest: [5], items: [] },
+      ],
+    }),
     closePdf: async () => {},
   };
 });
@@ -148,7 +158,7 @@ describe('ReaderPage', () => {
 
     await user.click(within(modes).getByRole('radio', { name: 'Doppelseite' }));
     // Double pages now use the page-flip view (plain variant): spread 4–5.
-    await waitFor(() => expect(screen.getByTestId('book-view')).toHaveAttribute('data-variant', 'plain'));
+    await waitFor(() => expect(screen.getByTestId('flip-view')).toBeInTheDocument());
     await waitFor(() => expect(pageInput()).toHaveValue('4'));
     await user.click(screen.getByRole('button', { name: 'Leseeinstellungen' }));
     await user.click(screen.getByRole('switch', { name: 'Titelseite einzeln anzeigen' }));
@@ -185,19 +195,17 @@ describe('ReaderPage', () => {
     expect(pageInput()).toHaveValue('1');
   });
 
-  it('book mode: flips pages, renders pages around the spread and shows page stacks', async () => {
+  it('double pages with page-turn: flips, renders around the spread, centres a single last page', async () => {
     const user = userEvent.setup();
     flipMock.instances.length = 0;
-    await openReader({ reader: { mode: 'book', coverSingle: true, multiCount: 4 } });
+    await openReader({ reader: { mode: 'double', pageTransition: 'flip', coverSingle: true } });
 
     await waitFor(() => expect(flipMock.instances.length).toBeGreaterThan(0));
     const flip = flipMock.instances.at(-1)!;
     expect(flip.index).toBe(3);
     await waitFor(() => expect(pageInput()).toHaveValue('4'));
     await waitFor(() => expect(renderedPages()).toEqual([2, 3, 4, 5, 6, 7, 8]));
-    // Open spread: one page block per half (read pages left, unread right).
-    expect(document.querySelectorAll('.book-block')).toHaveLength(2);
-    expect(screen.queryByRole('button', { name: 'Vergrößern' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('flip-stage').style.transform).toBe('translateX(0px)');
 
     await user.click(screen.getByRole('button', { name: 'Nächste Seite' }));
     expect(flip.calls).toContain('flipNext');
@@ -207,13 +215,34 @@ describe('ReaderPage', () => {
     await user.type(pageInput(), '10{Enter}');
     expect(flip.calls).toContain('turnToPage:9');
     expect(pageInput()).toHaveValue('10');
-    // Closed at the back cover: everything read, no unread stack left.
-    const blocks = document.querySelectorAll<HTMLElement>('.book-block');
-    expect(blocks).toHaveLength(1);
-    // Edges only on the left (read) side: every sheet layer is offset to the left.
-    expect(blocks[0]!.style.boxShadow).toContain(') -0.7px 0.42px');
-    expect(blocks[0]!.style.boxShadow).not.toContain(') 0.7px 0.42px');
+    // The last page stands alone (left of the spine) and is moved to the centre.
+    expect(screen.getByTestId('flip-stage').style.transform).toMatch(/^translateX\(\d/);
     await waitFor(async () => expect(await db.books.get('r')).toMatchObject({ currentPage: 10, progress: 1 }), { timeout: 2000 });
+  });
+
+  it('a stored former book mode opens as double pages', async () => {
+    await openReader({ reader: { mode: 'book' as never } });
+    expect(within(screen.getByRole('radiogroup', { name: 'Ansichtsmodus' })).getByRole('radio', { name: 'Doppelseite' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+  });
+
+  it('double pages can slide instead of turning', async () => {
+    const user = userEvent.setup();
+    await openReader({ reader: { mode: 'double', pageTransition: 'slide', coverSingle: true } });
+    expect(screen.getByTestId('paged-view')).toBeInTheDocument();
+    await waitFor(() => expect(renderedPages()).toEqual([4, 5]));
+    await user.click(screen.getByRole('button', { name: 'Nächste Seite' }));
+    await waitFor(() => expect(renderedPages()).toEqual([6, 7]));
+    // The title page alone is shown in a one-column grid, i.e. centred.
+    await user.keyboard('{Home}');
+    await waitFor(() => expect(renderedPages()).toEqual([1]));
+    expect(document.querySelector<HTMLElement>('[data-testid="paged-view"] .grid')!.style.gridTemplateColumns).toMatch(/^repeat\(1,/);
+
+    await user.click(screen.getByRole('button', { name: 'Leseeinstellungen' }));
+    await user.click(screen.getByRole('radio', { name: 'Blättern' }));
+    await waitFor(() => expect(screen.getByTestId('flip-view')).toBeInTheDocument());
   });
 
   it('toggles a bookmark for the current page and manages it in the panel', async () => {
@@ -298,7 +327,7 @@ describe('ReaderPage', () => {
 
     // The zoom stays when turning pages and switching modes.
     await user.click(screen.getByRole('button', { name: 'Nächste Seite' }));
-    await user.click(within(screen.getByRole('radiogroup', { name: 'Ansichtsmodus' })).getByRole('radio', { name: 'Buchmodus' }));
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Ansichtsmodus' })).getByRole('radio', { name: 'Doppelseite' }));
     expect(screen.getByRole('button', { name: /^Seitenzoom 175 %/ })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /^Seitenzoom 175 %/ }));
@@ -381,6 +410,51 @@ describe('ReaderPage', () => {
     await user.click(screen.getByRole('button', { name: 'Display immer an' }));
     expect(screen.getByTestId('reader-notice')).toHaveTextContent('Display-Timeout des Systems');
     delete (navigator as unknown as Record<string, unknown>).wakeLock;
+  });
+
+  it('page colours: paper theme and adjustable sepia and night strength', async () => {
+    const user = userEvent.setup();
+    await openReader({ reader: { mode: 'single' } });
+    const reader = screen.getByTestId('reader');
+    await user.click(screen.getByRole('button', { name: 'Leseeinstellungen' }));
+    await user.click(screen.getByRole('radio', { name: 'Papier' }));
+    expect(reader).toHaveAttribute('data-page-theme', 'paper');
+
+    await user.click(screen.getByRole('radio', { name: 'Sepia' }));
+    fireEvent.change(screen.getByRole('slider', { name: 'Sepia-Stärke' }), { target: { value: '0.9' } });
+    expect(reader.style.getPropertyValue('--sepia')).toBe('0.9');
+
+    await user.click(screen.getByRole('radio', { name: 'Nacht' }));
+    fireEvent.change(screen.getByRole('slider', { name: 'Helligkeit' }), { target: { value: '0.6' } });
+    expect(reader.style.getPropertyValue('--night')).toBe('0.6');
+    await waitFor(async () => expect((await db.books.get('r'))?.reader).toMatchObject({ pageTheme: 'dark', sepiaStrength: 0.9, nightBrightness: 0.6 }), {
+      timeout: 2000,
+    });
+  });
+
+  it('searches the book and jumps to a hit', async () => {
+    const user = userEvent.setup();
+    await openReader({ reader: { mode: 'single' } });
+    await user.click(screen.getByRole('button', { name: 'Im Buch suchen' }));
+    const panel = screen.getByRole('dialog', { name: 'Suche' });
+    await user.type(within(panel).getByRole('searchbox', { name: 'Im Buch suchen' }), 'schatz{Enter}');
+    await within(panel).findByText('1 Treffer');
+    await user.click(within(panel).getByRole('button', { name: /S\. 7/ }));
+    expect(screen.queryByRole('dialog', { name: 'Suche' })).not.toBeInTheDocument();
+    expect(pageInput()).toHaveValue('7');
+  });
+
+  it('shows the PDF table of contents and jumps to a chapter', async () => {
+    const user = userEvent.setup();
+    await openReader({ reader: { mode: 'single' } });
+    await user.click(screen.getByRole('button', { name: 'Seitenübersicht' }));
+    const overview = screen.getByRole('dialog', { name: 'Seitenübersicht' });
+    await user.click(await within(overview).findByRole('radio', { name: 'Kapitel' }));
+    const toc = within(overview).getByRole('navigation', { name: 'Inhaltsverzeichnis' });
+    // Current page 4 lies in chapter one (pages 1–5).
+    expect(within(toc).getByRole('button', { name: /Kapitel Eins/ })).toHaveAttribute('aria-current', 'location');
+    await user.click(within(toc).getByRole('button', { name: /Kapitel Zwei/ }));
+    expect(pageInput()).toHaveValue('6');
   });
 
   it('shows an error for missing books', async () => {

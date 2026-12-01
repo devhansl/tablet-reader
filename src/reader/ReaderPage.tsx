@@ -8,19 +8,21 @@ import { saveReaderSettings, saveReadingPosition } from '../library/bookReposito
 import { addBookmark, toggleBookmark } from '../bookmarks/bookmarkRepository';
 import { useReadingTracker } from '../stats/useReadingTracker';
 import type { PDFDocumentProxy } from '../pdf/pdfjs';
-import { buildGroups, clamp, FLIP_DURATION, groupIndexOf, isFlipMode, isSelfPaging, PAGE_ZOOM_MAX, PAGE_ZOOM_MIN, progressFor, resolvePageOffset, resolveSettings } from './layout';
+import { buildGroups, clamp, FLIP_DURATION, groupIndexOf, isSelfPaging, usesFlip, PAGE_ZOOM_MAX, PAGE_ZOOM_MIN, progressFor, resolvePageOffset, resolveSettings } from './layout';
 import { useFullscreen, usePdfDocument } from './hooks';
 import { useWakeLock } from './useWakeLock';
+import { attachDetectionStore } from './contentBox';
 import { PagedView } from './PagedView';
 import { ScrollView, type ScrollHandle } from './ScrollView';
-import { BookView, type BookHandle } from './BookView';
+import { FlipView, type FlipHandle } from './FlipView';
 import { PageOverview } from './PageOverview';
 import { ReaderBottomBar, ReaderTopBar } from './ReaderToolbars';
 import { BookmarksPanel, ReaderSettingsPanel } from './ReaderPanels';
+import { SearchPanel } from './SearchPanel';
 
 const SAVE_DELAY = 600;
 
-type Panel = 'overview' | 'bookmarks' | 'settings' | null;
+type Panel = 'overview' | 'bookmarks' | 'settings' | 'search' | null;
 
 const noop = () => {};
 const NOTICE_MS = 3500;
@@ -91,6 +93,7 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
   const [viewLast, setViewLast] = useState(page);
   const [uiVisible, setUiVisible] = useState(true);
   const [panel, setPanel] = useState<Panel>(null);
+  const [searchQuery, setSearchQuery] = useState('');
   const panelOpen = panel !== null;
   const fullscreen = useFullscreen();
   const wakeLock = useWakeLock();
@@ -113,11 +116,12 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
     if (wakeLock.enabled && wakeLock.failed) setNotice('Display immer an wurde vom System abgelehnt (z. B. im Energiesparmodus).');
   }, [wakeLock.enabled, wakeLock.failed]);
   const scrollRef = useRef<ScrollHandle>(null);
-  const bookRef = useRef<BookHandle>(null);
+  const flipRef = useRef<FlipHandle>(null);
 
   const mode = settings.mode;
   const scrollMode = mode === 'scroll';
-  const selfPaging = isSelfPaging(mode);
+  const flipMode = usesFlip(settings);
+  const selfPaging = isSelfPaging(settings);
   const groups = useMemo(
     () => (selfPaging ? [] : buildGroups(pageCount, mode, settings)),
     [selfPaging, pageCount, mode, settings],
@@ -186,7 +190,11 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
 
   // Page zoom and section follow the controls instantly; persisting is debounced to keep IndexedDB quiet.
   const setPageView = useCallback(
-    (patch: Partial<Pick<ReaderSettings, 'pageZoom' | 'pageOffsetX' | 'pageOffsetY' | 'pageAlign' | 'pageOffsets'>>) => {
+    (
+      patch: Partial<
+        Pick<ReaderSettings, 'pageZoom' | 'pageOffsetX' | 'pageOffsetY' | 'pageAlign' | 'pageOffsets' | 'pageFit' | 'sepiaStrength' | 'nightBrightness'>
+      >,
+    ) => {
       const round = (v: number) => Math.round(v * 100) / 100;
       setSettings((prev) => ({
         ...prev,
@@ -194,6 +202,9 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
         ...(patch.pageOffsetX !== undefined && { pageOffsetX: round(clamp(patch.pageOffsetX, -1, 1)) }),
         ...(patch.pageOffsetY !== undefined && { pageOffsetY: round(clamp(patch.pageOffsetY, -1, 1)) }),
         ...(patch.pageAlign !== undefined && { pageAlign: patch.pageAlign }),
+        ...(patch.pageFit !== undefined && { pageFit: patch.pageFit }),
+        ...(patch.sepiaStrength !== undefined && { sepiaStrength: round(clamp(patch.sepiaStrength, 0.05, 1)) }),
+        ...(patch.nightBrightness !== undefined && { nightBrightness: round(clamp(patch.nightBrightness, 0.5, 1)) }),
         ...(patch.pageOffsets !== undefined && {
           pageOffsets: Object.fromEntries(
             Object.entries(patch.pageOffsets).map(([page, o]) => [page, { x: round(clamp(o.x, -1, 1)), y: round(clamp(o.y, -1, 1)) }]),
@@ -218,36 +229,38 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
     [book.id],
   );
 
-  const { pageAlign, pageOffsets, pageOffsetX, pageOffsetY } = settings;
+  const { pageAlign, pageOffsets, pageOffsetX, pageOffsetY, pageFit } = settings;
   const pageOffset = useCallback(
-    (page: number) => resolvePageOffset({ pageAlign, pageOffsets, pageOffsetX, pageOffsetY }, page),
-    [pageAlign, pageOffsets, pageOffsetX, pageOffsetY],
+    (page: number) => resolvePageOffset({ pageAlign, pageOffsets, pageOffsetX, pageOffsetY, pageFit }, page),
+    [pageAlign, pageOffsets, pageOffsetX, pageOffsetY, pageFit],
   );
+  // Stored margin detections of this book are reused instead of recomputed.
+  useEffect(() => attachDetectionStore(doc, book.id), [doc, book.id]);
 
   const goTo = useCallback(
     (target: number) => {
       const p = clamp(target, 1, pageCount);
       if (mode === 'scroll') scrollRef.current?.scrollToPage(p);
-      else if (isFlipMode(mode)) bookRef.current?.goTo(p);
+      else if (flipMode) flipRef.current?.goTo(p);
       else setPage(p);
     },
-    [pageCount, mode],
+    [pageCount, mode, flipMode],
   );
 
   const canPrev = selfPaging ? firstVisible > 1 : groupIndex > 0;
   const canNext = selfPaging ? lastVisible < pageCount : groupIndex < groups.length - 1;
 
   const next = useCallback(() => {
-    if (isFlipMode(mode)) bookRef.current?.next();
+    if (flipMode) flipRef.current?.next();
     else if (scrollMode) goTo(firstVisible + 1);
     else if (groupIndex < groups.length - 1) setPage(groups[groupIndex + 1]![0]!);
-  }, [mode, scrollMode, goTo, firstVisible, groupIndex, groups]);
+  }, [flipMode, scrollMode, goTo, firstVisible, groupIndex, groups]);
 
   const prev = useCallback(() => {
-    if (isFlipMode(mode)) bookRef.current?.prev();
+    if (flipMode) flipRef.current?.prev();
     else if (scrollMode) goTo(firstVisible - 1);
     else if (groupIndex > 0) setPage(groups[groupIndex - 1]![0]!);
-  }, [mode, scrollMode, goTo, firstVisible, groupIndex, groups]);
+  }, [flipMode, scrollMode, goTo, firstVisible, groupIndex, groups]);
 
   const closePanel = useCallback(() => setPanel(null), []);
   const toggleUi = useCallback(() => setUiVisible((v) => !v), []);
@@ -311,6 +324,7 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
       className="relative h-full overflow-hidden bg-bg"
       data-testid="reader"
       data-page-theme={settings.pageTheme}
+      style={{ '--sepia': settings.sepiaStrength, '--night': settings.nightBrightness } as React.CSSProperties}
     >
       {scrollMode ? (
         <ScrollView
@@ -325,11 +339,9 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
           onToggleUi={toggleUi}
           onZoomChange={noop}
         />
-      ) : isFlipMode(mode) ? (
-        <BookView
-          key={mode}
-          ref={bookRef}
-          variant={mode === 'book' ? 'book' : 'plain'}
+      ) : flipMode ? (
+        <FlipView
+          ref={flipRef}
           coverSingle={settings.coverSingle}
           pageZoom={settings.pageZoom}
           pageOffset={pageOffset}
@@ -345,6 +357,7 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
         <PagedView
           doc={doc}
           mode={mode}
+          transition={mode === 'double' ? 'slide' : 'none'}
           pages={group}
           aspect={aspect}
           canPrev={canPrev}
@@ -369,6 +382,7 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
         onOpenBookmarks={() => setPanel('bookmarks')}
         onOpenOverview={() => setPanel('overview')}
         onOpenSettings={() => setPanel('settings')}
+        onOpenSearch={() => setPanel('search')}
         fullscreen={fullscreen}
         wakeLock={{ ...wakeLock, toggle: toggleWakeLock }}
       />
@@ -379,6 +393,7 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
         pageCount={pageCount}
         progress={progress}
         pageZoom={settings.pageZoom}
+        pageFit={settings.pageFit}
         section={{ align: pageAlign, offsetX: pageOffsetX, offsetY: pageOffsetY, offsets: pageOffsets }}
         visiblePages={activePages}
         doc={doc}
@@ -438,7 +453,26 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
           onClose={closePanel}
         />
       )}
-      {panel === 'settings' && <ReaderSettingsPanel settings={settings} onChange={updateSettings} onClose={closePanel} />}
+      {panel === 'search' && (
+        <SearchPanel
+          doc={doc}
+          initialQuery={searchQuery}
+          onQueryChange={setSearchQuery}
+          onOpen={(p) => {
+            setPanel(null);
+            goTo(p);
+          }}
+          onClose={closePanel}
+        />
+      )}
+      {panel === 'settings' && (
+        <ReaderSettingsPanel
+          settings={settings}
+          // Slider values arrive continuously: shown at once, stored with a short delay.
+          onChange={(patch) => ('sepiaStrength' in patch || 'nightBrightness' in patch ? setPageView(patch) : updateSettings(patch))}
+          onClose={closePanel}
+        />
+      )}
     </div>
   );
 }

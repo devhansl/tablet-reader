@@ -230,7 +230,7 @@ export function ScrollView({ ref, doc, pageCount, aspect, initialPage, pageZoom,
         {pageWidth > 0 &&
           visible.map((page) => (
             <div key={page} className="absolute" style={{ top: PAD + (page - 1) * stride, left: pageLeft }}>
-              <PageCanvas doc={doc} pageNumber={page} width={pageWidth} height={pageHeight} pagesOnScreen={Math.max(2, visible.length)} contentZoom={pageZoom} contentOffsetX={pageOffset(page).x} contentOffsetY={pageOffset(page).y} autoCenter={pageOffset(page).auto} />
+              <PageCanvas doc={doc} pageNumber={page} width={pageWidth} height={pageHeight} pagesOnScreen={Math.max(2, visible.length)} contentZoom={pageZoom} contentOffsetX={pageOffset(page).x} contentOffsetY={pageOffset(page).y} autoCenter={pageOffset(page).auto} autoFit={pageOffset(page).fit} />
             </div>
           ))}
       </div>
