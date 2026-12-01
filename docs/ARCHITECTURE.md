@@ -78,3 +78,8 @@
 - **Volltextsuche:** Textebene Seite für Seite (`getTextContent`), unabhängig von Groß-/Kleinschreibung und Akzenten, Zeilenumbrüche zählen als Leerzeichen; Trefferliste mit Ausschnitt, abbrechbar, max. 300 Treffer. Reine Bild-Scans ohne OCR werden erkannt und gemeldet.
 - **Bibliothek:** Karte „Weiterlesen“ mit dem zuletzt gelesenen, nicht beendeten Buch (nur ohne Suche/Filter).
 - **Browser-Tests im Repository** (`tests/e2e`, `npm run test:e2e`): baut die App, startet `vite preview`, erzeugt die Test-PDFs (inkl. Inhaltsverzeichnis und wanderndem Textblock) und prüft in Chrome mit Android-Tablet-Emulation (Touch, Drehen, Offline, Sicherung …). Chrome-Pfad über `CHROME_PATH`, sonst übliche Installationsorte.
+
+## Vereinfachung: Auto-Frame statt Zoom-Werkzeugen, flüssigeres Aufschlagen
+
+- **Seitenzoom, Ausschnitt-Verschieben, Einzelseiten-Anpassungen und „Sliden“ entfernt.** Übrig ist ein Schalter „Auto-Frame“ (`pageFit`): jede Seite wird auf ihren erkannten Inhalt gezoomt und zentriert. Früher gespeicherte Zoom-/Ausschnittwerte werden ignoriert, damit kein Buch dauerhaft gezoomt bleibt. Doppelseiten blättern immer; „Mehrseitig“ bietet zusätzlich 2 Seiten.
+- **Titelseite öffnen:** Titel- und einzelne letzte Seite sind „weich“ (blättern wie Papier statt als steifer Deckel). Beim Start eines Umblätterns (`changeState: flipping`) bewegt sich das Buch bereits zur Position der Ziel-Doppelseite – über die gesamte Blätterdauer; ein abgebrochenes Umblättern bewegt es zurück. Die Papierfläche darunter wächst erst, wenn die Seite gelandet ist, damit beim Blättern keine leere weiße Hälfte sichtbar wird.

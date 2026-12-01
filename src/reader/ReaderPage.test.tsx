@@ -58,6 +58,9 @@ vi.mock('page-flip', () => ({
     getCurrentPageIndex() {
       return this.index;
     }
+    getPage() {
+      return { setDensity() {} };
+    }
     getFlipController() {
       return { flip() {}, flipNext() {}, flipPrev() {} };
     }
@@ -228,23 +231,6 @@ describe('ReaderPage', () => {
     );
   });
 
-  it('double pages can slide instead of turning', async () => {
-    const user = userEvent.setup();
-    await openReader({ reader: { mode: 'double', pageTransition: 'slide', coverSingle: true } });
-    expect(screen.getByTestId('paged-view')).toBeInTheDocument();
-    await waitFor(() => expect(renderedPages()).toEqual([4, 5]));
-    await user.click(screen.getByRole('button', { name: 'Nächste Seite' }));
-    await waitFor(() => expect(renderedPages()).toEqual([6, 7]));
-    // The title page alone is shown in a one-column grid, i.e. centred.
-    await user.keyboard('{Home}');
-    await waitFor(() => expect(renderedPages()).toEqual([1]));
-    expect(document.querySelector<HTMLElement>('[data-testid="paged-view"] .grid')!.style.gridTemplateColumns).toMatch(/^repeat\(1,/);
-
-    await user.click(screen.getByRole('button', { name: 'Leseeinstellungen' }));
-    await user.click(screen.getByRole('radio', { name: 'Blättern' }));
-    await waitFor(() => expect(screen.getByTestId('flip-view')).toBeInTheDocument());
-  });
-
   it('toggles a bookmark for the current page and manages it in the panel', async () => {
     const user = userEvent.setup();
     await openReader({ reader: { mode: 'single' } });
@@ -312,65 +298,6 @@ describe('ReaderPage', () => {
     await waitFor(() => expect(router.state.location.search).toBe(''));
   });
 
-  it('page zoom: slider, buttons and reset apply to the document and are saved per book', async () => {
-    const user = userEvent.setup();
-    await openReader({ reader: { mode: 'single' } });
-    const slider = screen.getByRole('slider', { name: 'Seitenzoom' });
-    expect(slider).toHaveValue('1');
-
-    await user.click(screen.getByRole('button', { name: 'Seite vergrößern' }));
-    await user.click(screen.getByRole('button', { name: 'Seite vergrößern' }));
-    expect(screen.getByRole('button', { name: /^Seitenzoom 120 %/ })).toBeInTheDocument();
-    fireEvent.change(slider, { target: { value: '1.75' } });
-    expect(screen.getByRole('button', { name: /^Seitenzoom 175 %/ })).toBeInTheDocument();
-    await waitFor(async () => expect((await db.books.get('r'))?.reader).toMatchObject({ pageZoom: 1.75 }), { timeout: 2000 });
-
-    // The zoom stays when turning pages and switching modes.
-    await user.click(screen.getByRole('button', { name: 'Nächste Seite' }));
-    await user.click(within(screen.getByRole('radiogroup', { name: 'Ansichtsmodus' })).getByRole('radio', { name: 'Doppelseite' }));
-    expect(screen.getByRole('button', { name: /^Seitenzoom 175 %/ })).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: /^Seitenzoom 175 %/ }));
-    expect(screen.getByRole('slider', { name: 'Seitenzoom' })).toHaveValue('1');
-    expect(screen.getByRole('button', { name: 'Seite verkleinern' })).toBeDisabled();
-  });
-
-  it('page zoom saved with a delay never overwrites a mode chosen right afterwards', async () => {
-    const user = userEvent.setup();
-    await openReader({ reader: { mode: 'single' } });
-    await user.click(screen.getByRole('button', { name: 'Seite vergrößern' }));
-    await user.click(within(screen.getByRole('radiogroup', { name: 'Ansichtsmodus' })).getByRole('radio', { name: 'Fortlaufend' }));
-    await new Promise((r) => setTimeout(r, 700)); // longer than the zoom save delay
-    expect((await db.books.get('r'))?.reader).toMatchObject({ mode: 'scroll', pageZoom: 1.1 });
-  });
-
-  it('page section: only movable when zoomed, saved per book, reset with the zoom', async () => {
-    const user = userEvent.setup();
-    await openReader({ reader: { mode: 'single' } });
-    expect(screen.getByRole('button', { name: 'Ausschnitt verschieben' })).toBeDisabled();
-
-    await user.click(screen.getByRole('button', { name: 'Seite vergrößern' }));
-    await user.click(screen.getByRole('button', { name: 'Ausschnitt verschieben' }));
-    const panel = screen.getByRole('dialog', { name: 'Ausschnitt' });
-    await user.click(within(panel).getByRole('button', { name: 'Ausschnitt nach links' }));
-    await user.click(within(panel).getByRole('button', { name: 'Ausschnitt nach links' }));
-    await user.click(within(panel).getByRole('button', { name: 'Ausschnitt nach unten' }));
-    await waitFor(async () => expect((await db.books.get('r'))?.reader).toMatchObject({ pageZoom: 1.1, pageOffsetX: -0.2, pageOffsetY: 0.1 }), {
-      timeout: 2000,
-    });
-
-    // Tapping elsewhere closes the panel; the section stays for the following pages.
-    await user.click(screen.getByRole('button', { name: 'Nächste Seite' }));
-    expect(screen.queryByRole('dialog', { name: 'Ausschnitt' })).not.toBeInTheDocument();
-    expect((await db.books.get('r'))?.reader).toMatchObject({ pageOffsetX: -0.2, pageOffsetY: 0.1 });
-
-    await user.click(screen.getByRole('button', { name: /^Seitenzoom 110 %/ }));
-    expect(screen.queryByRole('dialog', { name: 'Ausschnitt' })).not.toBeInTheDocument();
-    await waitFor(async () => expect((await db.books.get('r'))?.reader).toMatchObject({ pageZoom: 1, pageOffsetX: 0, pageOffsetY: 0 }), {
-      timeout: 2000,
-    });
-  });
-
   it('shows the "always on" display button when the browser supports it', async () => {
     Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async () => Object.assign(new EventTarget(), { release: async () => {} }) } });
     const user = userEvent.setup();
@@ -380,22 +307,6 @@ describe('ReaderPage', () => {
     await user.click(button);
     expect(button).toHaveAttribute('aria-pressed', 'true');
     delete (navigator as unknown as Record<string, unknown>).wakeLock;
-  });
-
-  it('page section: automatic centring plus an own adjustment for one page, saved per book', async () => {
-    const user = userEvent.setup();
-    await openReader({ reader: { mode: 'single' } });
-    await user.click(screen.getByRole('button', { name: 'Seite vergrößern' }));
-    await user.click(screen.getByRole('button', { name: 'Ausschnitt verschieben' }));
-    const panel = screen.getByRole('dialog', { name: 'Ausschnitt' });
-    await user.click(within(panel).getByRole('radio', { name: 'Automatisch' }));
-    expect(within(panel).getByRole('radio', { name: 'Seite 4' })).toHaveAttribute('aria-checked', 'true');
-    await user.click(within(panel).getByRole('button', { name: 'Ausschnitt nach rechts' }));
-    await waitFor(
-      async () =>
-        expect((await db.books.get('r'))?.reader).toMatchObject({ pageAlign: 'auto', pageOffsets: { '4': { x: 0.1, y: 0 } } }),
-      { timeout: 2000 },
-    );
   });
 
   it('explains "Display immer an" when it is switched', async () => {
@@ -455,6 +366,39 @@ describe('ReaderPage', () => {
     expect(within(toc).getByRole('button', { name: /Kapitel Eins/ })).toHaveAttribute('aria-current', 'location');
     await user.click(within(toc).getByRole('button', { name: /Kapitel Zwei/ }));
     expect(pageInput()).toHaveValue('6');
+  });
+
+  it('Auto-Frame: one button, saved per book, explains itself', async () => {
+    const user = userEvent.setup();
+    await openReader({ reader: { mode: 'single' } });
+    expect(screen.queryByRole('slider', { name: 'Seitenzoom' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ausschnitt verschieben' })).not.toBeInTheDocument();
+    const button = screen.getByRole('button', { name: 'Auto-Frame' });
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    await user.click(button);
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('reader-notice')).toHaveTextContent('Ränder werden entfernt');
+    await waitFor(async () => expect((await db.books.get('r'))?.reader).toMatchObject({ pageFit: true }));
+  });
+
+  it('multi-page view can show 2 pages', async () => {
+    const user = userEvent.setup();
+    await openReader({ reader: { mode: 'multi', multiCount: 4 } });
+    await user.click(screen.getByRole('button', { name: 'Leseeinstellungen' }));
+    await user.click(screen.getByRole('radio', { name: '2 Seiten' }));
+    await waitFor(() => expect(renderedPages()).toEqual([3, 4]));
+    expect(screen.queryByRole('radio', { name: 'Sliden' })).not.toBeInTheDocument();
+  });
+
+  it('a delayed slider save never overwrites a mode chosen right afterwards', async () => {
+    const user = userEvent.setup();
+    await openReader({ reader: { mode: 'single', pageTheme: 'sepia' } });
+    await user.click(screen.getByRole('button', { name: 'Leseeinstellungen' }));
+    fireEvent.change(screen.getByRole('slider', { name: 'Sepia-Stärke' }), { target: { value: '0.8' } });
+    await user.click(screen.getByRole('button', { name: 'Leseeinstellungen schließen' }));
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Ansichtsmodus' })).getByRole('radio', { name: 'Fortlaufend' }));
+    await new Promise((r) => setTimeout(r, 700)); // longer than the save delay
+    expect((await db.books.get('r'))?.reader).toMatchObject({ mode: 'scroll', sepiaStrength: 0.8 });
   });
 
   it('shows an error for missing books', async () => {

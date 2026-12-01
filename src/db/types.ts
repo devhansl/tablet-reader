@@ -1,48 +1,25 @@
 export type ReaderMode = 'single' | 'double' | 'multi' | 'scroll';
 export type PageTheme = 'original' | 'paper' | 'sepia' | 'dark';
-/** Double pages: page-turn animation or a plain horizontal slide. */
-export type PageTransition = 'flip' | 'slide';
 export type FlipSpeed = 'fast' | 'normal' | 'slow';
-/** 'all': one section for every page; 'auto': each page's content is centred automatically. */
-export type PageAlign = 'all' | 'auto';
-
-export interface PageOffset {
-  x: number;
-  y: number;
-}
 
 export interface ReaderSettings {
   mode: ReaderMode;
   /** Double mode: show the first page alone, like a book cover. */
   coverSingle: boolean;
   /** Multi mode: pages shown per screen. */
-  multiCount: 3 | 4 | 6;
+  multiCount: 2 | 3 | 4 | 6;
   /** Colour treatment of the PDF pages. */
   pageTheme: PageTheme;
   /** Double pages: duration of the page-turn animation. */
   flipSpeed: FlipSpeed;
-  /** Double pages: page-turn animation or sliding. */
-  pageTransition: PageTransition;
   /** Sepia strength, 0.05 (barely) … 1 (strong). */
   sepiaStrength: number;
   /** Night mode brightness, 0.5 … 1. */
   nightBrightness: number;
-  /** Zoom each page automatically so its content fills the page (removes margins). */
+  /** "Auto-Frame": zoom each page so its content fills it (removes margins), centred. */
   pageFit: boolean;
   /** Hide the toolbars automatically when turning pages. */
   autoHideUi: boolean;
-  /** Page zoom for the whole document (1 = fit); crops wide margins in every mode. */
-  pageZoom: number;
-  /**
-   * Position of the zoomed page section, the same for every page of the document:
-   * -1 = left/top edge, 0 = centre, 1 = right/bottom edge.
-   */
-  pageOffsetX: number;
-  pageOffsetY: number;
-  /** How sections are chosen when no page-specific adjustment exists. */
-  pageAlign: PageAlign;
-  /** Individual adjustments for single pages (key: page number); they win over everything else. */
-  pageOffsets: Record<string, PageOffset>;
 }
 
 export interface Book {

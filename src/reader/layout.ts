@@ -1,4 +1,4 @@
-import type { FlipSpeed, PageOffset, ReaderMode, ReaderSettings } from '../db/types';
+import type { FlipSpeed, ReaderMode, ReaderSettings } from '../db/types';
 
 export const DEFAULT_READER_SETTINGS: ReaderSettings = {
   mode: 'single',
@@ -7,45 +7,10 @@ export const DEFAULT_READER_SETTINGS: ReaderSettings = {
   pageTheme: 'original',
   flipSpeed: 'normal',
   autoHideUi: true,
-  pageTransition: 'flip',
   sepiaStrength: 0.4,
   nightBrightness: 0.9,
   pageFit: false,
-  pageZoom: 1,
-  pageOffsetX: 0,
-  pageOffsetY: 0,
-  pageAlign: 'all',
-  pageOffsets: {},
 };
-
-export const PAGE_ZOOM_MIN = 1;
-export const PAGE_ZOOM_MAX = 3;
-export const PAGE_ZOOM_STEP = 0.05;
-/**
- * Section of one page: its own adjustment if set, otherwise automatic centring
- * (resolved later from the detected content) or the section for all pages.
- */
-export interface ResolvedOffset extends PageOffset {
-  /** Centre the detected content (offset computed when rendering). */
-  auto: boolean;
-  /** Zoom this page so its content fills it (removes margins automatically). */
-  fit: boolean;
-}
-
-export function resolvePageOffset(
-  settings: Pick<ReaderSettings, 'pageAlign' | 'pageOffsets' | 'pageOffsetX' | 'pageOffsetY'> & { pageFit?: boolean },
-  page: number,
-): ResolvedOffset {
-  const fit = settings.pageFit ?? false;
-  const own = settings.pageOffsets[String(page)];
-  if (own) return { ...own, auto: false, fit };
-  // Fitting always centres the content; otherwise the chosen alignment decides.
-  if (fit || settings.pageAlign === 'auto') return { x: 0, y: 0, auto: true, fit };
-  return { x: settings.pageOffsetX, y: settings.pageOffsetY, auto: false, fit };
-}
-
-/** Arrow-button step for the page section (20 steps from edge to edge). */
-export const PAGE_OFFSET_STEP = 0.1;
 
 /**
  * Left/top position (CSS px) of the zoomed page content inside a page box of size `size`.
@@ -77,14 +42,14 @@ export function resolveSettings(stored: Partial<ReaderSettings> | undefined, lan
   return merged;
 }
 
-/** Double pages with the page-turn animation (otherwise they slide). */
-export function usesFlip(settings: Pick<ReaderSettings, 'mode' | 'pageTransition'>): boolean {
-  return settings.mode === 'double' && settings.pageTransition === 'flip';
+/** Double pages always use the page-turn animation. */
+export function isFlipMode(mode: ReaderMode): mode is 'double' {
+  return mode === 'double';
 }
 
 /** The view itself owns the reading position (continuous scrolling, page-turn view). */
-export function isSelfPaging(settings: Pick<ReaderSettings, 'mode' | 'pageTransition'>): boolean {
-  return settings.mode === 'scroll' || usesFlip(settings);
+export function isSelfPaging(mode: ReaderMode): boolean {
+  return mode === 'scroll' || isFlipMode(mode);
 }
 
 /**

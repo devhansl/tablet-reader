@@ -1,6 +1,6 @@
 import { importPdfs, openBook, openTablet, readerApi, storedReader, touchApi, wait } from '../helpers.mjs';
 
-/** Page zoom, sections, automatic centring, margin removal, page colours. */
+/** Auto-Frame (automatic margin removal) and page colours. */
 export default async function pageView(ctx) {
   const { page, cdp, context } = await openTablet(ctx);
   const touch = touchApi(cdp);
@@ -35,50 +35,38 @@ export default async function pageView(ctx) {
   await importPdfs(page, [ctx.fixtures.wandering], '1 Buch importiert');
   await openBook(page, 'Wandernder Text');
   await r.setMode('Mehrseitig');
-  await r.setRange('input[aria-label="Seitenzoom"]', 1.8);
-  await wait(1500);
-  const all = await inkCentres();
-  check('"Alle gleich": text sits differently on each page', Math.max(...all.map((c) => c[0])) - Math.min(...all.map((c) => c[0])) > 0.3, fmt(all));
+  await wait(800);
+  check('no zoom slider or section control any more', !(await page.$('input[aria-label="Seitenzoom"]')) && !(await page.$('button[aria-label="Ausschnitt verschieben"]')));
+  const before = await inkCentres();
+  check('without Auto-Frame the text wanders from page to page', Math.max(...before.map((c) => c[0])) - Math.min(...before.map((c) => c[0])) > 0.3, fmt(before));
 
-  await page.click('button[aria-label="Ausschnitt verschieben"]');
-  await page.waitForSelector('[role="dialog"][aria-label="Ausschnitt"]');
-  await page.evaluate(() => [...document.querySelectorAll('[role="dialog"] [role="radio"]')].find((b) => b.textContent === 'Automatisch').click());
+  await page.click('button[aria-label="Auto-Frame"]');
   await wait(2000);
-  const auto = await inkCentres();
-  check('"Automatisch": every page centred', centred(auto), fmt(auto));
-
-  // Own adjustment for one page.
-  await page.click('[role="dialog"] [role="radio"][aria-checked="true"]');
-  await page.click('button[aria-label="Ausschnitt nach rechts"]');
-  await page.click('button[aria-label="Ausschnitt nach rechts"]');
-  await wait(1200);
-  const reader = (await storedReader(page))[0].reader;
-  const own = Object.values(reader.pageOffsets ?? {});
-  check('single-page adjustment stored', reader.pageAlign === 'auto' && own.length === 1, JSON.stringify(reader.pageOffsets));
-  check('adjusted page marked', !!(await page.$('[aria-label="eigene Anpassung"]')));
-  await page.keyboard.press('Escape');
-
-  // Remove margins automatically.
-  await r.showUi();
-  await page.click('button[aria-label="Ränder automatisch entfernen"]');
-  await wait(2000);
+  const notice = await page.$eval('[data-testid="reader-notice"]', (e) => e.textContent).catch(() => '');
+  check('Auto-Frame explains itself', notice.includes('Ränder werden entfernt'), notice);
   const zooms = await page.$$eval('[data-page] canvas', (cs) => cs.filter((c) => c.width > 300).map((c) => Number(c.dataset.zoom)));
-  check('margins removed: pages zoomed to their content', zooms.length > 0 && zooms.every((z) => z > 1.4), JSON.stringify(zooms.map((z) => z.toFixed(2))));
-  check('zoom shows "Auto"', !!(await page.$('button[aria-label="Seitenzoom automatisch, zurücksetzen"]')));
+  check('Auto-Frame zooms every page to its content', zooms.length > 0 && zooms.every((z) => z > 1.4), JSON.stringify(zooms.map((z) => z.toFixed(2))));
+  const after = await inkCentres();
+  check('Auto-Frame centres the text on every page', centred(after), fmt(after));
+  check('Auto-Frame stored per book', (await storedReader(page))[0].reader.pageFit === true);
   const boxes = await page.evaluate(
     () =>
       new Promise((resolve) => {
-        const r = indexedDB.open('folio');
-        r.onsuccess = () => {
-          const q = r.result.transaction('pageBoxes').objectStore('pageBoxes').count();
-          q.onsuccess = () => resolve(q.result);
+        const q = indexedDB.open('folio');
+        q.onsuccess = () => {
+          const c = q.result.transaction('pageBoxes').objectStore('pageBoxes').count();
+          c.onsuccess = () => resolve(c.result);
         };
       }),
   );
   check('margin detection stored for next time', boxes >= 4, String(boxes));
 
   // Page colours.
+  await r.showUi();
   await page.click('button[aria-label="Leseeinstellungen"]');
+  await page.evaluate(() => [...document.querySelectorAll('[role="dialog"] [role="radio"]')].find((b) => b.textContent === '2 Seiten').click());
+  await wait(800);
+  check('multi-page: 2 pages', (await r.renderedPages()).length === 2, JSON.stringify(await r.renderedPages()));
   await page.evaluate(() => [...document.querySelectorAll('[role="dialog"] [role="radio"]')].find((b) => b.textContent === 'Sepia').click());
   await r.setRange('input[aria-label="Sepia-Stärke"]', 0.95);
   check('sepia strength applied', (await page.$eval('[data-testid="reader"]', (e) => e.style.getPropertyValue('--sepia'))) === '0.95');

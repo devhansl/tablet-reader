@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import type { PDFDocumentProxy } from '../pdf/pdfjs';
 import type { ReaderMode } from '../db/types';
-import { clamp, fitGrid, MAX_ZOOM, MIN_ZOOM, type ResolvedOffset } from './layout';
+import { clamp, fitGrid, MAX_ZOOM, MIN_ZOOM } from './layout';
 import { useElementSize } from './hooks';
 import { PageCanvas } from './PageCanvas';
 
@@ -13,13 +13,9 @@ export interface ZoomHandle {
 interface PagedViewProps {
   ref?: Ref<ZoomHandle>;
   doc: PDFDocumentProxy;
-  mode: Extract<ReaderMode, 'single' | 'double' | 'multi'>;
-  /** 'slide': pages follow the finger and slide in on every page change. */
-  transition?: 'slide' | 'none';
-  /** Page zoom for the document (crops margins). */
-  pageZoom: number;
-  /** Section of each page (own adjustment, automatic centring or the section for all pages). */
-  pageOffset: (page: number) => ResolvedOffset;
+  mode: Extract<ReaderMode, 'single' | 'multi'>;
+  /** Auto-Frame: every page zoomed to its content (margins removed), centred. */
+  pageFit: boolean;
   pages: readonly number[];
   aspect: number;
   canPrev: boolean;
@@ -31,8 +27,6 @@ interface PagedViewProps {
 }
 
 const PADDING = 24;
-/** Duration of the slide-in when pages change in sliding mode. */
-const SLIDE_MS = 280;
 const GAP = 20;
 const EDGE_ZONE = 0.22;
 const TAP_SLOP = 10;
@@ -57,11 +51,9 @@ export function PagedView({
   ref,
   doc,
   mode,
-  transition = 'none',
   pages,
   aspect,
-  pageZoom,
-  pageOffset,
+  pageFit,
   canPrev,
   canNext,
   onPrev,
@@ -69,7 +61,6 @@ export function PagedView({
   onToggleUi,
   onZoomChange,
 }: PagedViewProps) {
-  const sliding = transition === 'slide';
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const size = useElementSize(viewportRef);
@@ -140,30 +131,15 @@ export function PagedView({
     [zoomAt],
   );
 
-  // A new set of pages always starts unzoomed; with sliding it enters from the side it came from.
+  // A new set of pages always starts unzoomed.
   const pagesKey = pages.join(',');
-  const previousFirst = useRef(pages[0] ?? 0);
   useEffect(() => {
     transform.current = { z: 1, x: 0, y: 0 };
     apply(false);
     window.clearTimeout(commitTimer.current);
     setRenderZoom(1);
     callbacks.current.onZoomChange(1);
-    const first = pages[0] ?? 0;
-    const direction = Math.sign(first - previousFirst.current);
-    previousFirst.current = first;
-    const el = contentRef.current;
-    if (sliding && direction !== 0 && el && typeof el.animate === 'function') {
-      const distance = (viewportRef.current?.clientWidth ?? 0) * 0.55 * direction;
-      el.animate(
-        [
-          { transform: `translate3d(${distance}px, 0, 0)`, opacity: 0.35 },
-          { transform: 'translate3d(0, 0, 0)', opacity: 1 },
-        ],
-        { duration: SLIDE_MS, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
-      );
-    }
-  }, [pagesKey, mode, apply, sliding]);
+  }, [pagesKey, mode, apply]);
 
   useEffect(
     () => () => {
@@ -254,7 +230,7 @@ export function PagedView({
       // Light rubber-band feedback while swiping.
       const allowed = (dx < 0 && callbacks.current.canNext) || (dx > 0 && callbacks.current.canPrev);
       // Sliding: the pages follow the finger; otherwise a light rubber band.
-      t.x = dx * (allowed ? (sliding ? 1 : 0.35) : 0.12);
+      t.x = dx * (allowed ? 0.35 : 0.12);
       apply(false);
     }
   };
@@ -332,13 +308,7 @@ export function PagedView({
   // Layout of the current group.
   const availW = Math.max(0, size.width - PADDING * 2);
   const availH = Math.max(0, size.height - PADDING * 2);
-  // Double pages always use the size of a two-page spread, so a single title page
-  // stands centred at the same size instead of growing.
-  const fit =
-    mode === 'double'
-      ? fitGrid(availW, availH, aspect, 2, 0, 2)
-      : fitGrid(availW, availH, aspect, mode === 'multi' ? Math.max(pages.length, 1) : 1, mode === 'multi' ? GAP : 0);
-  const cols = mode === 'double' ? pages.length : fit.cols;
+  const fit = fitGrid(availW, availH, aspect, mode === 'multi' ? Math.max(pages.length, 1) : 1, mode === 'multi' ? GAP : 0);
 
   return (
     <div
@@ -352,7 +322,7 @@ export function PagedView({
     >
       <div ref={contentRef} className="absolute inset-0 flex origin-top-left items-center justify-center will-change-transform">
         {size.width > 0 && fit.pageWidth > 0 && (
-          <div className="relative grid" style={{ gridTemplateColumns: `repeat(${cols}, ${fit.pageWidth}px)`, gap: mode === 'multi' ? GAP : 0 }}>
+          <div className="relative grid" style={{ gridTemplateColumns: `repeat(${fit.cols}, ${fit.pageWidth}px)`, gap: mode === 'multi' ? GAP : 0 }}>
             {pages.map((page) => (
               <PageCanvas
                 key={page}
@@ -362,15 +332,9 @@ export function PagedView({
                 height={fit.pageHeight}
                 resolution={renderZoom}
                 pagesOnScreen={pages.length}
-                contentZoom={pageZoom} contentOffsetX={pageOffset(page).x} contentOffsetY={pageOffset(page).y} autoCenter={pageOffset(page).auto} autoFit={pageOffset(page).fit}
+                autoFit={pageFit}
               />
             ))}
-            {mode === 'double' && pages.length === 2 && (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 left-1/2 w-16 -translate-x-1/2 bg-[linear-gradient(90deg,transparent,rgb(0_0_0/0.10)_45%,rgb(0_0_0/0.18)_50%,rgb(0_0_0/0.10)_55%,transparent)]"
-              />
-            )}
           </div>
         )}
       </div>

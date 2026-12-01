@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import type { PDFDocumentProxy } from '../pdf/pdfjs';
-import { clamp, SCROLL_MAX_ZOOM, SCROLL_MIN_ZOOM, type ResolvedOffset } from './layout';
+import { clamp, SCROLL_MAX_ZOOM, SCROLL_MIN_ZOOM } from './layout';
 import { useElementSize } from './hooks';
 import { PageCanvas } from './PageCanvas';
 import type { ZoomHandle } from './PagedView';
@@ -15,10 +15,8 @@ interface ScrollViewProps {
   pageCount: number;
   aspect: number;
   initialPage: number;
-  /** Page zoom for the document (crops margins). */
-  pageZoom: number;
-  /** Section of each page (own adjustment, automatic centring or the section for all pages). */
-  pageOffset: (page: number) => ResolvedOffset;
+  /** Auto-Frame: every page zoomed to its content (margins removed), centred. */
+  pageFit: boolean;
   onPageChange: (current: number, lastVisible: number) => void;
   onToggleUi: () => void;
   onZoomChange: (zoom: number) => void;
@@ -38,7 +36,7 @@ interface Anchor {
 }
 
 /** Continuous vertical scrolling with page virtualization. */
-export function ScrollView({ ref, doc, pageCount, aspect, initialPage, pageZoom, pageOffset, onPageChange, onToggleUi, onZoomChange }: ScrollViewProps) {
+export function ScrollView({ ref, doc, pageCount, aspect, initialPage, pageFit, onPageChange, onToggleUi, onZoomChange }: ScrollViewProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const size = useElementSize(scrollerRef);
@@ -230,7 +228,7 @@ export function ScrollView({ ref, doc, pageCount, aspect, initialPage, pageZoom,
         {pageWidth > 0 &&
           visible.map((page) => (
             <div key={page} className="absolute" style={{ top: PAD + (page - 1) * stride, left: pageLeft }}>
-              <PageCanvas doc={doc} pageNumber={page} width={pageWidth} height={pageHeight} pagesOnScreen={Math.max(2, visible.length)} contentZoom={pageZoom} contentOffsetX={pageOffset(page).x} contentOffsetY={pageOffset(page).y} autoCenter={pageOffset(page).auto} autoFit={pageOffset(page).fit} />
+              <PageCanvas doc={doc} pageNumber={page} width={pageWidth} height={pageHeight} pagesOnScreen={Math.max(2, visible.length)} autoFit={pageFit} />
             </div>
           ))}
       </div>

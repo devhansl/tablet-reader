@@ -16,17 +16,7 @@ interface PageCanvasProps {
   className?: string;
   /** No drop shadow (used inside the book mode, which draws its own paper). */
   flat?: boolean;
-  /**
-   * Page zoom: the content is enlarged around the centre while the page keeps its size,
-   * cropping wide white margins. Only the visible part is rendered.
-   */
-  contentZoom?: number;
-  /** Position of the zoomed section, -1..1 per axis (0 = centre), same for every page. */
-  contentOffsetX?: number;
-  contentOffsetY?: number;
-  /** Centre this page's detected content instead of using the given offsets. */
-  autoCenter?: boolean;
-  /** Zoom this page so its detected content fills it (overrides contentZoom). */
+  /** "Auto-Frame": zoom this page so its detected content fills it, centred. */
   autoFit?: boolean;
 }
 
@@ -47,10 +37,6 @@ export const PageCanvas = memo(function PageCanvas({
   pagesOnScreen = 1,
   className = '',
   flat = false,
-  contentZoom = 1,
-  contentOffsetX = 0,
-  contentOffsetY = 0,
-  autoCenter = false,
   autoFit = false,
 }: PageCanvasProps) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -63,25 +49,7 @@ export const PageCanvas = memo(function PageCanvas({
     let cancelled = false;
     let task: { cancel: () => void } | null = null;
     let pending: HTMLCanvasElement | null = null;
-    let zoom = Math.max(1, contentZoom);
-
-    // Instant feedback while zooming or moving: transform the current image so its content
-    // lands where the new rendering will put it, until the sharp image is ready.
-    const current = host.querySelector('canvas');
-    // With automatic fitting the new zoom is not known yet either: leave the image as it is.
-    if (current?.dataset.zoom && !autoFit) {
-      const w = host.offsetWidth;
-      const h = host.offsetHeight;
-      const zr = Number(current.dataset.zoom);
-      const scale = zoom / zr;
-      // With automatic centring the new section is not known yet: keep the current one.
-      const previewX = autoCenter ? Number(current.dataset.ox) : contentOffsetX;
-      const previewY = autoCenter ? Number(current.dataset.oy) : contentOffsetY;
-      const tx = contentShift(w, zoom, previewX) - contentShift(w, zr, Number(current.dataset.ox)) * scale;
-      const ty = contentShift(h, zoom, previewY) - contentShift(h, zr, Number(current.dataset.oy)) * scale;
-      current.style.transformOrigin = '0 0';
-      current.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
-    }
+    let zoom = 1;
 
     (async () => {
       const page = await doc.getPage(pageNumber);
@@ -92,18 +60,19 @@ export const PageCanvas = memo(function PageCanvas({
       const cssH = base.height * cssScale;
       setFit({ w: cssW, h: cssH });
 
-      let offsetX = contentOffsetX;
-      let offsetY = contentOffsetY;
-      if (autoFit || (autoCenter && zoom > 1)) {
+      // Auto-Frame: zoom to the detected content and centre it.
+      let offsetX = 0;
+      let offsetY = 0;
+      if (autoFit) {
         const box = await getContentBox(doc, pageNumber);
         if (cancelled) return;
-        if (autoFit) zoom = fitZoom(box);
-        if (autoCenter) ({ x: offsetX, y: offsetY } = centringOffset(box, zoom));
+        zoom = fitZoom(box);
+        ({ x: offsetX, y: offsetY } = centringOffset(box, zoom));
       }
 
       const dpr = Math.min(window.devicePixelRatio || 1, 3);
       const pixelScale = renderScaleFor(cssW, cssH, dpr * resolution, pagesOnScreen);
-      // Visible area in device pixels; the zoomed page is shifted to the chosen section.
+      // Visible area in device pixels; a zoomed page is shifted so its content is centred.
       const outW = Math.max(1, Math.floor(cssW * pixelScale));
       const outH = Math.max(1, Math.floor(cssH * pixelScale));
       const viewport = page.getViewport({
@@ -117,8 +86,6 @@ export const PageCanvas = memo(function PageCanvas({
       canvas.width = outW;
       canvas.height = outH;
       canvas.dataset.zoom = String(zoom);
-      canvas.dataset.ox = String(offsetX);
-      canvas.dataset.oy = String(offsetY);
       canvas.style.width = '100%';
       canvas.style.height = '100%';
       canvas.style.display = 'block';
@@ -147,7 +114,7 @@ export const PageCanvas = memo(function PageCanvas({
         pending.height = 0;
       }
     };
-  }, [doc, pageNumber, width, height, resolution, pagesOnScreen, contentZoom, contentOffsetX, contentOffsetY, autoCenter, autoFit]);
+  }, [doc, pageNumber, width, height, resolution, pagesOnScreen, autoFit]);
 
   // Release the last canvas on unmount.
   useEffect(() => {

@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { BookmarkPlus, X } from 'lucide-react';
-import type { Bookmark, FlipSpeed, PageTheme, PageTransition, ReaderSettings } from '../db/types';
+import type { Bookmark, FlipSpeed, PageTheme, ReaderSettings } from '../db/types';
 import { Button, IconButton } from '../components/ui/Button';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { BookmarkItem } from '../bookmarks/BookmarkItem';
@@ -73,16 +73,13 @@ const PAGE_THEMES = [
   { value: 'sepia' as PageTheme, label: 'Sepia' },
   { value: 'dark' as PageTheme, label: 'Nacht' },
 ];
-const TRANSITIONS = [
-  { value: 'flip' as PageTransition, label: 'Blättern' },
-  { value: 'slide' as PageTransition, label: 'Sliden' },
-];
 const FLIP_SPEEDS = [
   { value: 'fast' as FlipSpeed, label: 'Schnell' },
   { value: 'normal' as FlipSpeed, label: 'Normal' },
   { value: 'slow' as FlipSpeed, label: 'Langsam' },
 ];
 const MULTI_OPTIONS = [
+  { value: '2', label: '2 Seiten' },
   { value: '3', label: '3 Seiten' },
   { value: '4', label: '4 Seiten' },
   { value: '6', label: '6 Seiten' },
@@ -204,11 +201,6 @@ export function ReaderSettingsPanel({ settings, onChange, onClose }: SettingsPan
           </Row>
         )}
         {settings.mode === 'double' && (
-          <Row label="Seitenwechsel" hint="Blättern wie in einem Buch oder einfaches Sliden.">
-            <SegmentedControl label="Seitenwechsel" value={settings.pageTransition} options={TRANSITIONS} onChange={(pageTransition) => onChange({ pageTransition })} />
-          </Row>
-        )}
-        {settings.mode === 'double' && settings.pageTransition === 'flip' && (
           <Row label="Blättergeschwindigkeit">
             <SegmentedControl label="Blättergeschwindigkeit" value={settings.flipSpeed} options={FLIP_SPEEDS} onChange={(flipSpeed) => onChange({ flipSpeed })} />
           </Row>

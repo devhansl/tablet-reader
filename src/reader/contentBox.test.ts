@@ -3,7 +3,7 @@ import { vi } from 'vitest';
 import type { PDFDocumentProxy } from '../pdf/pdfjs';
 import { db } from '../db/db';
 import { attachDetectionStore, centringOffset, detectContentBox, DETECTION_VERSION, fitZoom, getContentBox } from './contentBox';
-import { contentShift, resolvePageOffset } from './layout';
+import { contentShift } from './layout';
 
 /** White RGBA page with black rectangles (x0, y0, x1, y1 in px). */
 function page(width: number, height: number, ...rects: [number, number, number, number][]): Uint8ClampedArray {
@@ -57,20 +57,6 @@ describe('centringOffset', () => {
   });
 });
 
-describe('resolvePageOffset', () => {
-  const base = { pageAlign: 'all' as const, pageOffsetX: 0.3, pageOffsetY: -0.2, pageOffsets: { '7': { x: -1, y: 1 } } };
-
-  it('single-page adjustment wins, otherwise the section for all pages', () => {
-    expect(resolvePageOffset(base, 7)).toEqual({ x: -1, y: 1, auto: false, fit: false });
-    expect(resolvePageOffset(base, 8)).toEqual({ x: 0.3, y: -0.2, auto: false, fit: false });
-  });
-
-  it('automatic mode centres pages without own adjustment', () => {
-    expect(resolvePageOffset({ ...base, pageAlign: 'auto' }, 8)).toEqual({ x: 0, y: 0, auto: true, fit: false });
-    expect(resolvePageOffset({ ...base, pageAlign: 'auto' }, 7).auto).toBe(false);
-  });
-});
-
 describe('fitZoom (remove margins automatically)', () => {
   it('zooms until the content plus a small margin fills the page', () => {
     // Content 40 % wide, 50 % high -> limited by the height: 1 / (0.5 + 0.07).
@@ -83,11 +69,6 @@ describe('fitZoom (remove margins automatically)', () => {
     expect(fitZoom({ left: 0.49, right: 0.51, top: 0.49, bottom: 0.51 })).toBe(3);
   });
 
-  it('fitting always centres the content unless a page has its own adjustment', () => {
-    const base = { pageAlign: 'all' as const, pageOffsetX: 0.5, pageOffsetY: 0, pageOffsets: { '2': { x: 1, y: 0 } }, pageFit: true };
-    expect(resolvePageOffset(base, 1)).toEqual({ x: 0, y: 0, auto: true, fit: true });
-    expect(resolvePageOffset(base, 2)).toEqual({ x: 1, y: 0, auto: false, fit: true });
-  });
 });
 
 describe('stored detections', () => {

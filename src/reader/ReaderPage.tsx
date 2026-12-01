@@ -8,7 +8,7 @@ import { saveReaderSettings, saveReadingPosition } from '../library/bookReposito
 import { addBookmark, toggleBookmark } from '../bookmarks/bookmarkRepository';
 import { useReadingTracker } from '../stats/useReadingTracker';
 import type { PDFDocumentProxy } from '../pdf/pdfjs';
-import { buildGroups, clamp, FLIP_DURATION, groupIndexOf, isSelfPaging, usesFlip, PAGE_ZOOM_MAX, PAGE_ZOOM_MIN, progressFor, resolvePageOffset, resolveSettings } from './layout';
+import { buildGroups, clamp, FLIP_DURATION, groupIndexOf, isFlipMode, isSelfPaging, progressFor, resolveSettings } from './layout';
 import { useFullscreen, usePdfDocument } from './hooks';
 import { useWakeLock } from './useWakeLock';
 import { attachDetectionStore } from './contentBox';
@@ -120,8 +120,8 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
 
   const mode = settings.mode;
   const scrollMode = mode === 'scroll';
-  const flipMode = usesFlip(settings);
-  const selfPaging = isSelfPaging(settings);
+  const flipMode = isFlipMode(mode);
+  const selfPaging = isSelfPaging(mode);
   const groups = useMemo(
     () => (selfPaging ? [] : buildGroups(pageCount, mode, settings)),
     [selfPaging, pageCount, mode, settings],
@@ -188,28 +188,14 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
     [book.id],
   );
 
-  // Page zoom and section follow the controls instantly; persisting is debounced to keep IndexedDB quiet.
-  const setPageView = useCallback(
-    (
-      patch: Partial<
-        Pick<ReaderSettings, 'pageZoom' | 'pageOffsetX' | 'pageOffsetY' | 'pageAlign' | 'pageOffsets' | 'pageFit' | 'sepiaStrength' | 'nightBrightness'>
-      >,
-    ) => {
+  // Colour sliders follow instantly; persisting is debounced to keep IndexedDB quiet.
+  const setSliderSettings = useCallback(
+    (patch: Partial<Pick<ReaderSettings, 'sepiaStrength' | 'nightBrightness'>>) => {
       const round = (v: number) => Math.round(v * 100) / 100;
       setSettings((prev) => ({
         ...prev,
-        ...(patch.pageZoom !== undefined && { pageZoom: round(clamp(patch.pageZoom, PAGE_ZOOM_MIN, PAGE_ZOOM_MAX)) }),
-        ...(patch.pageOffsetX !== undefined && { pageOffsetX: round(clamp(patch.pageOffsetX, -1, 1)) }),
-        ...(patch.pageOffsetY !== undefined && { pageOffsetY: round(clamp(patch.pageOffsetY, -1, 1)) }),
-        ...(patch.pageAlign !== undefined && { pageAlign: patch.pageAlign }),
-        ...(patch.pageFit !== undefined && { pageFit: patch.pageFit }),
         ...(patch.sepiaStrength !== undefined && { sepiaStrength: round(clamp(patch.sepiaStrength, 0.05, 1)) }),
         ...(patch.nightBrightness !== undefined && { nightBrightness: round(clamp(patch.nightBrightness, 0.5, 1)) }),
-        ...(patch.pageOffsets !== undefined && {
-          pageOffsets: Object.fromEntries(
-            Object.entries(patch.pageOffsets).map(([page, o]) => [page, { x: round(clamp(o.x, -1, 1)), y: round(clamp(o.y, -1, 1)) }]),
-          ),
-        }),
       }));
       cancelZoomSave();
       zoomSaveTimer.current = window.setTimeout(() => {
@@ -229,11 +215,15 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
     [book.id],
   );
 
-  const { pageAlign, pageOffsets, pageOffsetX, pageOffsetY, pageFit } = settings;
-  const pageOffset = useCallback(
-    (page: number) => resolvePageOffset({ pageAlign, pageOffsets, pageOffsetX, pageOffsetY, pageFit }, page),
-    [pageAlign, pageOffsets, pageOffsetX, pageOffsetY, pageFit],
-  );
+  // Auto-Frame on/off, with a short explanation like "Display immer an".
+  const toggleFit = () => {
+    setNotice(
+      settings.pageFit
+        ? 'Auto-Frame: aus – die Seiten werden vollständig angezeigt.'
+        : 'Auto-Frame: ein – breite Ränder werden entfernt, der Text füllt jede Seite.',
+    );
+    updateSettings({ pageFit: !settings.pageFit });
+  };
   // Stored margin detections of this book are reused instead of recomputed.
   useEffect(() => attachDetectionStore(doc, book.id), [doc, book.id]);
 
@@ -333,8 +323,7 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
           pageCount={pageCount}
           aspect={aspect}
           initialPage={page}
-          pageZoom={settings.pageZoom}
-          pageOffset={pageOffset}
+          pageFit={settings.pageFit}
           onPageChange={onViewPage}
           onToggleUi={toggleUi}
           onZoomChange={noop}
@@ -343,8 +332,7 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
         <FlipView
           ref={flipRef}
           coverSingle={settings.coverSingle}
-          pageZoom={settings.pageZoom}
-          pageOffset={pageOffset}
+          pageFit={settings.pageFit}
           doc={doc}
           pageCount={pageCount}
           aspect={aspect}
@@ -356,8 +344,7 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
       ) : (
         <PagedView
           doc={doc}
-          mode={mode}
-          transition={mode === 'double' ? 'slide' : 'none'}
+          mode={mode as 'single' | 'multi'}
           pages={group}
           aspect={aspect}
           canPrev={canPrev}
@@ -366,8 +353,7 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
           onNext={next}
           onToggleUi={toggleUi}
           onZoomChange={noop}
-          pageZoom={settings.pageZoom}
-          pageOffset={pageOffset}
+          pageFit={settings.pageFit}
         />
       )}
 
@@ -392,13 +378,8 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
         lastPage={lastVisible}
         pageCount={pageCount}
         progress={progress}
-        pageZoom={settings.pageZoom}
         pageFit={settings.pageFit}
-        section={{ align: pageAlign, offsetX: pageOffsetX, offsetY: pageOffsetY, offsets: pageOffsets }}
-        visiblePages={activePages}
-        doc={doc}
-        aspect={aspect}
-        onPageViewChange={setPageView}
+        onToggleFit={toggleFit}
         canPrev={canPrev}
         canNext={canNext}
         onPrev={prev}
@@ -469,7 +450,7 @@ function ReaderSession({ book, doc, startPage }: { book: Book; doc: PDFDocumentP
         <ReaderSettingsPanel
           settings={settings}
           // Slider values arrive continuously: shown at once, stored with a short delay.
-          onChange={(patch) => ('sepiaStrength' in patch || 'nightBrightness' in patch ? setPageView(patch) : updateSettings(patch))}
+          onChange={(patch) => ('sepiaStrength' in patch || 'nightBrightness' in patch ? setSliderSettings(patch) : updateSettings(patch))}
           onClose={closePanel}
         />
       )}

@@ -12,3 +12,6 @@ public/pdfjs
 Thumbs.db
 .vscode/
 .idea/
+
+# Private books in the project folder are never committed
+/*.pdf

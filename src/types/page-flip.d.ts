@@ -63,6 +63,7 @@ declare module 'page-flip' {
     getBoundsRect(): PageRect;
     getState(): FlippingState;
     getFlipController(): FlipController;
+    getPage(index: number): { setDensity(density: 'soft' | 'hard'): void };
     on(event: 'flip', cb: (e: WidgetEvent<number>) => void): PageFlip;
     on(event: 'init' | 'update', cb: (e: WidgetEvent<{ page: number; mode: Orientation }>) => void): PageFlip;
     on(event: 'changeOrientation', cb: (e: WidgetEvent<Orientation>) => void): PageFlip;

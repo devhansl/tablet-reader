@@ -15,22 +15,15 @@ import {
   RectangleVertical,
   ScrollText,
   SlidersHorizontal,
-  ZoomIn,
-  ZoomOut,
-  Move,
   Search,
   Crop,
   Sun,
 } from 'lucide-react';
-import type { PageAlign, PageOffset, ReaderMode, ReaderSettings } from '../db/types';
+import type { ReaderMode, ReaderSettings } from '../db/types';
 import { IconButton } from '../components/ui/Button';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
-import { PAGE_ZOOM_MAX, PAGE_ZOOM_MIN, PAGE_ZOOM_STEP } from './layout';
-import { PageSectionControl, type SectionPatch } from './PageSectionControl';
-import type { PDFDocumentProxy } from '../pdf/pdfjs';
 import type { WakeLockState } from './useWakeLock';
 
-const PAGE_ZOOM_BUTTON_STEP = 0.1;
 
 const MODE_OPTIONS = [
   { value: 'single' as ReaderMode, label: 'Einzelseite', icon: RectangleVertical },
@@ -121,19 +114,9 @@ interface BottomBarProps {
   lastPage: number;
   pageCount: number;
   progress: number;
-  /** Page zoom for the whole document (1 = fit), works in every mode. */
-  pageZoom: number;
-  /** Margins are removed automatically (each page zoomed to its content). */
+  /** Auto-Frame: margins removed automatically on every page. */
   pageFit: boolean;
-  /** Section of the zoomed pages (-1..1 per axis), the same for every page. */
-  /** Section settings (mode, section for all pages, single-page adjustments). */
-  section: { align: PageAlign; offsetX: number; offsetY: number; offsets: Record<string, PageOffset> };
-  /** Pages currently visible, offered for single-page adjustment. */
-  visiblePages: readonly number[];
-  doc: PDFDocumentProxy;
-  /** width / height of the pages (for the section mini page). */
-  aspect: number;
-  onPageViewChange: (patch: SectionPatch & { pageZoom?: number; pageFit?: boolean }) => void;
+  onToggleFit: () => void;
   canPrev: boolean;
   canNext: boolean;
   onPrev: () => void;
@@ -142,15 +125,7 @@ interface BottomBarProps {
 }
 
 export function ReaderBottomBar(props: BottomBarProps) {
-  const { visible, firstPage, lastPage, pageCount, progress, pageZoom, canPrev, canNext, onPrev, onNext, onGoTo } = props;
-  const onPageZoomChange = (zoom: number) => props.onPageViewChange({ pageZoom: zoom });
-  const [sectionOpen, setSectionOpen] = useState(false);
-  const fit = props.pageFit;
-  const canMove = pageZoom > PAGE_ZOOM_MIN && !fit;
-  useEffect(() => {
-    if (!visible || !canMove) setSectionOpen(false);
-  }, [visible, canMove]);
-  const zoomPercent = Math.round(pageZoom * 100);
+  const { visible, firstPage, lastPage, pageCount, progress, canPrev, canNext, onPrev, onNext, onGoTo } = props;
   const [input, setInput] = useState(String(firstPage));
   const [slider, setSlider] = useState<number | null>(null);
 
@@ -220,74 +195,14 @@ export function ReaderBottomBar(props: BottomBarProps) {
         <span className="ml-2 w-12 text-right tabular-nums">{Math.round(progress * 100)} %</span>
       </form>
       <div className="mx-1 h-8 w-px shrink-0 bg-border" />
-      <div className="relative flex shrink-0 items-center" role="group" aria-label="Seitenzoom">
-        <IconButton
-          icon={Crop}
-          label="Ränder automatisch entfernen"
-          title={fit ? 'Ränder automatisch entfernen: ein' : 'Ränder automatisch entfernen'}
-          aria-pressed={fit}
-          active={fit}
-          onClick={() => props.onPageViewChange({ pageFit: !fit })}
-        />
-        <IconButton
-          icon={ZoomOut}
-          label="Seite verkleinern"
-          onClick={() => onPageZoomChange(pageZoom - PAGE_ZOOM_BUTTON_STEP)}
-          disabled={fit || pageZoom <= PAGE_ZOOM_MIN}
-        />
-        <input
-          type="range"
-          min={PAGE_ZOOM_MIN}
-          max={PAGE_ZOOM_MAX}
-          step={PAGE_ZOOM_STEP}
-          value={pageZoom}
-          aria-label="Seitenzoom"
-          aria-valuetext={fit ? 'automatisch' : `${zoomPercent} %`}
-          disabled={fit}
-          className="h-11 w-28 cursor-pointer accent-[var(--c-accent)] disabled:opacity-35 lg:w-36"
-          onChange={(e) => onPageZoomChange(Number(e.target.value))}
-        />
-        <IconButton
-          icon={ZoomIn}
-          label="Seite vergrößern"
-          onClick={() => onPageZoomChange(pageZoom + PAGE_ZOOM_BUTTON_STEP)}
-          disabled={fit || pageZoom >= PAGE_ZOOM_MAX}
-        />
-        <button
-          type="button"
-          onClick={() => props.onPageViewChange({ pageZoom: 1, pageOffsetX: 0, pageOffsetY: 0, pageFit: false })}
-          title="Seitenzoom zurücksetzen"
-          aria-label={fit ? 'Seitenzoom automatisch, zurücksetzen' : `Seitenzoom ${zoomPercent} %, zurücksetzen`}
-          className="h-10 w-14 shrink-0 rounded-full text-sm tabular-nums hover:bg-surface-2"
-        >
-          {fit ? 'Auto' : `${zoomPercent} %`}
-        </button>
-        <span data-section-toggle className="contents">
-          <IconButton
-            icon={Move}
-            label="Ausschnitt verschieben"
-            title={fit ? 'Beim automatischen Randentfernen nicht nötig' : canMove ? 'Ausschnitt verschieben' : 'Zum Verschieben erst vergrößern'}
-            active={sectionOpen}
-            aria-expanded={sectionOpen}
-            disabled={!canMove}
-            onClick={() => setSectionOpen((v) => !v)}
-          />
-        </span>
-        {sectionOpen && (
-          <PageSectionControl
-            doc={props.doc}
-            zoom={pageZoom}
-            align={props.section.align}
-            offsetX={props.section.offsetX}
-            offsetY={props.section.offsetY}
-            offsets={props.section.offsets}
-            pages={props.visiblePages}
-            aspect={props.aspect}
-            onChange={props.onPageViewChange}
-            onClose={() => setSectionOpen(false)}
-          />
-        )}
-      </div>
+      <IconButton
+        icon={Crop}
+        label="Auto-Frame"
+        title={props.pageFit ? 'Auto-Frame: ein – Ränder werden automatisch entfernt' : 'Auto-Frame: Ränder automatisch entfernen'}
+        aria-pressed={props.pageFit}
+        active={props.pageFit}
+        onClick={props.onToggleFit}
+      />
       <IconButton icon={ChevronRight} label="Nächste Seite" onClick={onNext} disabled={!canNext} size="lg" />
     </footer>
   );
