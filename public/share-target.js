@@ -1,4 +1,4 @@
-// Receives PDFs shared to Folio from other apps (Android "Teilen" menu, see share_target in
+// Receives PDFs shared to readmehard from other apps (Android "Teilen" menu, see share_target in
 // the web app manifest). The files are parked in a cache and the app imports them on start.
 const SHARE_CACHE = 'folio-shared';
 

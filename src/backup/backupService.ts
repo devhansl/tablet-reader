@@ -1,6 +1,6 @@
 import { db } from '../db/db';
 import type { Book } from '../db/types';
-import { BackupError, writeBackup, type BackupSource, type ParsedBackup } from './format';
+import { BACKUP_EXTENSION, BackupError, writeBackup, type BackupSource, type ParsedBackup } from './format';
 
 const SETTINGS_PREFIX = 'folio.';
 
@@ -40,7 +40,7 @@ export async function createBackup(onProgress?: (done: number, total: number) =>
 
 export function backupFileName(date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');
-  return `read-me-hard-sicherung-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}.folio`;
+  return `readmehard-sicherung-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}${BACKUP_EXTENSION}`;
 }
 
 export type RestoreMode = 'replace' | 'merge';

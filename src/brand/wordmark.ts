@@ -1,5 +1,5 @@
 /**
- * "read me hard" – own monoline lettering (no font needed, renders identically
+ * "readmehard" – own monoline lettering (no font needed, renders identically
  * in the app and in the generated app icons). Plain TS without runtime types,
  * so scripts/build-icon.ts can run it directly with Node.
  *
@@ -24,7 +24,7 @@ const GLYPHS: Record<string, Glyph> = {
 
 export const STROKE = 9;
 const LETTER_GAP = 12;
-const WORD_GAP = 26;
+const WORD_GAP = LETTER_GAP; // one word: "readmehard"
 /** Height of one line of lettering incl. ascenders and stroke. */
 export const LINE_HEIGHT = 64 + STROKE;
 /** Top of the lettering relative to the x-height line. */
@@ -79,11 +79,11 @@ function translate(d: string, dx: number, dy: number): string {
 }
 
 export const BRAND = {
-  name: 'Read Me Hard',
+  name: 'readmehard',
   slogan: 'So good you’ll finish twice.',
   ink: '#151515',
   paper: '#ecece6',
-  accent: '#d8f04b',
+  accent: '#f2b705',
 };
 
 /** Stacked mark: "read" / "me" / "hard", left aligned; "hard" in the accent. */
@@ -110,7 +110,7 @@ export function barPaths(width: number, barY: number) {
   return { track: `M${half} ${barY} H${width - half}`, fill: `M${half} ${barY} H${(width * BAR.fill).toFixed(1)}` };
 }
 
-/** Horizontal wordmark "read me hard" on one line. */
+/** Horizontal wordmark "readmehard" on one line. */
 export function inlineWords(): WordPath[] {
   let x = STROKE / 2;
   return ['read', 'me', 'hard'].map((word) => {

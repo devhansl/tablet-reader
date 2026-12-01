@@ -86,7 +86,7 @@
 
 ## Teilen, Vorlesen, Info-Anzeige, Tagesziel, Einschlafsicherung
 
-- **Teilen → Folio:** Das Manifest meldet ein `share_target` (POST `./teilen`, Feld `pdf`). `public/share-target.js` wird per Workbox `importScripts` in den Service Worker geladen, legt geteilte Dateien im Cache `folio-shared` ab und leitet auf `./?geteilt` um. Die Bibliothek holt sie mit `takeSharedFiles()` (einmalig, auch bei parallelen Aufrufen) und importiert sie wie gewählte Dateien. Funktioniert nur in der installierten App (Android zeigt Folio dann im Teilen-Menü).
+- **Teilen → readmehard:** Das Manifest meldet ein `share_target` (POST `./teilen`, Feld `pdf`). `public/share-target.js` wird per Workbox `importScripts` in den Service Worker geladen, legt geteilte Dateien im Cache `folio-shared` ab und leitet auf `./?geteilt` um. Die Bibliothek holt sie mit `takeSharedFiles()` (einmalig, auch bei parallelen Aufrufen) und importiert sie wie gewählte Dateien. Funktioniert nur in der installierten App (Android zeigt readmehard dann im Teilen-Menü).
 - **Vorlesen (`readAloud.ts`):** Web Speech API mit deutscher (bevorzugt lokaler, also offline nutzbarer) Stimme. Seitentext → Satzblöcke ≤ 240 Zeichen; liest Seite für Seite und blättert selbst um; manuelles Blättern setzt an der neuen Seite fort. Seiten ohne Text (Scans) → Hinweis.
 - **Seitenvorschau am Regler:** Beim Ziehen rendert `PageCanvas` die Zielseite klein über dem Regler, erst nach 90 ms Ruhe (nicht jede überstrichene Seite).
 - **Info-Anzeige (`infoOverlay.tsx`):** ersetzt die Seiten-Pille; immer sichtbar, wandert mit ein-/ausgeblendeten Leisten (gemessene Höhen) und bleibt neben einem offenen Seitenpanel sichtbar. Die Leseeinstellungen dunkeln die Seite nicht ab (Live-Vorschau). Tagesziel immer als „X Min. von Y Min.“. Seitenzahl, Prozent, Lesezeit im Buch einzeln schaltbar (alle oder keine), Position oben/unten × links/Mitte/rechts, Deckkraft, Textgröße. Global in `localStorage` (`folio.info`).
@@ -96,9 +96,9 @@
 - **Sicherungs-Erinnerung:** 30 Tage nach der letzten Sicherung (bzw. dem ältesten Buch) Hinweis in der Bibliothek mit Sprung zu „Einstellungen → Sicherung“; „Später“ = 7 Tage Ruhe.
 - **App-Icon:** neues `public/icon.svg` (aufgeschlagenes Buch mit Lesebändchen); maskierbare Variante ohne Rand, damit Android sie sauber zuschneidet. Der Startbildschirm entsteht aus Icon, Name und Hintergrundfarbe.
 
-## Marke „Read Me Hard“
+## Marke „readmehard“
 
-- Name **Read Me Hard**, Slogan *So good you’ll finish twice.* (Manifest, Titel, Einstellungen → Über).
+- Name **readmehard**, Slogan *So good you’ll finish twice.* (Manifest, Titel, Einstellungen → Über).
 - **Schriftzug:** eigene monolineare Kleinbuchstaben als SVG-Pfade (`src/brand/wordmark.ts`), keine Schriftdatei. Gestapelte Marke „read / me / hard“ mit Lesefortschritts-Balken als Signatur; „hard“ und Balken im Akzent. `src/brand/Logo.tsx` zeichnet sie in Theme-Farben (Navigationsleiste, „Über“). `node scripts/build-icon.ts` erzeugt daraus `public/icon.svg`, die Quelle aller App-Icons – das Homescreen-Symbol ist das Logo.
-- **Standard-Theme `hard`:** #151515 Hintergrund, #1c1c1c/#242424 Flächen, #ecece6 Text, #d8f04b nur als Akzent (Hauptknöpfe, Auswahl, Regler). Diagramm in der gedämpften Stufe #8ca229 (Validator: helles Gelbgrün liegt außerhalb des Helligkeitsbands). Bestehende Installationen werden einmalig umgestellt (`folio.brand`), danach gilt die eigene Wahl.
-- Interne Bezeichner bleiben `folio` (IndexedDB-Name, `localStorage`-Schlüssel, Sicherungsformat `.folio`), damit vorhandene Bibliotheken und Sicherungen weiter funktionieren.
+- **Standard-Theme `hard`:** #151515 Hintergrund, #1c1c1c/#242424 Flächen, #ecece6 Text, #f2b705 nur als Akzent (Hauptknöpfe, Auswahl, Regler). Diagramm in der gedämpften Stufe #b88700 (Validator: das helle Goldgelb liegt außerhalb des Helligkeitsbands). Bestehende Installationen werden einmalig umgestellt (`folio.brand`), danach gilt die eigene Wahl.
+- Sicherungen heißen `readmehard-sicherung-JJJJ-MM-TT.rmh`; alte `.folio`-Sicherungen bleiben wiederherstellbar (gleiches Format). Interne Bezeichner bleiben `folio` (IndexedDB-Name, `localStorage`-Schlüssel, Kennung im Sicherungsformat), damit vorhandene Bibliotheken und Sicherungen erhalten bleiben – sie sind nirgends sichtbar.

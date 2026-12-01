@@ -147,5 +147,10 @@ describe('StatsPage', () => {
     expect(goal).not.toHaveTextContent('Tagesziel erreicht');
     await user.click(screen.getByRole('button', { name: 'Diagramm' }));
     expect(await screen.findByTestId('goal-line')).toHaveTextContent('Ziel 35 Min.');
+    // Drawn after (above) the bars, not hidden behind them.
+    const line = screen.getByTestId('goal-line');
+    const bars = [...line.closest('svg')!.querySelectorAll('path[fill="var(--c-chart)"]')];
+    expect(bars.length).toBeGreaterThan(0);
+    expect(bars.every((bar) => bar.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
   });
 });

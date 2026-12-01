@@ -13,8 +13,8 @@ export default defineConfig({
       injectRegister: false,
       pwaAssets: { config: true, overrideManifestIcons: true },
       manifest: {
-        name: 'Read Me Hard',
-        short_name: 'Read Me Hard',
+        name: 'readmehard',
+        short_name: 'readmehard',
         description: 'So good you’ll finish twice. Lokaler, offlinefähiger PDF-Reader für Tablets.',
         lang: 'de',
         // Relative to the manifest, so the app works at / and under a sub-path (GitHub Pages).
@@ -24,7 +24,7 @@ export default defineConfig({
         orientation: 'any',
         background_color: '#151515',
         theme_color: '#151515',
-        // PDFs can be sent to Read Me Hard from other apps via the Android share menu (public/share-target.js).
+        // PDFs can be sent to readmehard from other apps via the Android share menu (public/share-target.js).
         share_target: {
           action: './teilen',
           method: 'POST',

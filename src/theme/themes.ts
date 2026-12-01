@@ -12,7 +12,7 @@ export interface ThemeDefinition {
 }
 
 export const THEMES: readonly ThemeDefinition[] = [
-  { id: 'hard', label: 'Read Me Hard', description: 'Tiefes Schwarz, gelbgrüner Akzent', background: '#151515', surface: '#1c1c1c', text: '#ecece6', accent: '#d8f04b' },
+  { id: 'hard', label: 'readmehard', description: 'Tiefes Schwarz, goldgelber Akzent', background: '#151515', surface: '#1c1c1c', text: '#ecece6', accent: '#f2b705' },
   { id: 'light', label: 'Modern Light', description: 'Klar und hell', background: '#f6f6f4', surface: '#ffffff', text: '#18181b', accent: '#3354e0' },
   { id: 'dark', label: 'Modern Dark', description: 'Ruhig und kontrastreich', background: '#16171a', surface: '#1f2024', text: '#ececee', accent: '#8aa2ff' },
   { id: 'paper', label: 'Warm Paper', description: 'Warmes Papiergefühl', background: '#f1e8d6', surface: '#f9f3e5', text: '#3a2e21', accent: '#a5612a' },
@@ -21,7 +21,7 @@ export const THEMES: readonly ThemeDefinition[] = [
 ];
 
 export const DEFAULT_THEME: ThemeId = 'hard';
-/** Set once the Read Me Hard theme has been introduced (switches existing installs over once). */
+/** Set once the readmehard theme has been introduced (switches existing installs over once). */
 export const BRAND_MIGRATION_KEY = 'folio.brand';
 export const THEME_STORAGE_KEY = 'folio.theme';
 

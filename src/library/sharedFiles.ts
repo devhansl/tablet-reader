@@ -4,7 +4,7 @@ export const SHARE_CACHE = 'folio-shared';
 let pending: Promise<File[]> | null = null;
 
 /**
- * PDFs shared to Folio from other apps, parked by the service worker. Each file
+ * PDFs shared to readmehard from other apps, parked by the service worker. Each file
  * is handed out once (concurrent callers share the same result).
  */
 export function takeSharedFiles(): Promise<File[]> {

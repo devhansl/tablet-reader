@@ -100,23 +100,6 @@ export function DailyChart({ points, goalMin = 0 }: { points: readonly DailyPoin
                   </g>
                 );
               })}
-              {goalMin > 0 && (
-                <g data-testid="goal-line">
-                  <line
-                    x1={AXIS_W}
-                    x2={width}
-                    y1={TOP + plotH - (goalMin / max) * plotH}
-                    y2={TOP + plotH - (goalMin / max) * plotH}
-                    stroke="var(--c-text)"
-                    strokeOpacity={0.55}
-                    strokeWidth={1.5}
-                    strokeDasharray="5 4"
-                  />
-                  <text x={width - 4} y={TOP + plotH - (goalMin / max) * plotH - 6} textAnchor="end" fontSize={11} fill="var(--c-muted)">
-                    Ziel {goalMin} Min.
-                  </text>
-                </g>
-              )}
               {points.map((p, i) => {
                 const h = (minutes[i]! / max) * plotH;
                 const x = AXIS_W + i * slot + GAP / 2;
@@ -148,6 +131,34 @@ export function DailyChart({ points, goalMin = 0 }: { points: readonly DailyPoin
                   </g>
                 );
               })}
+              {/* Above the bars, so the goal stays visible where a day reaches it. */}
+              {goalMin > 0 && (
+                <g data-testid="goal-line" pointerEvents="none">
+                  {/* Dark band underneath keeps the dashes readable on top of the bars. */}
+                  <line
+                    x1={AXIS_W}
+                    x2={width}
+                    y1={TOP + plotH - (goalMin / max) * plotH}
+                    y2={TOP + plotH - (goalMin / max) * plotH}
+                    stroke="var(--c-surface)"
+                    strokeOpacity={0.85}
+                    strokeWidth={4}
+                  />
+                  <line
+                    x1={AXIS_W}
+                    x2={width}
+                    y1={TOP + plotH - (goalMin / max) * plotH}
+                    y2={TOP + plotH - (goalMin / max) * plotH}
+                    stroke="var(--c-text)"
+                    strokeOpacity={0.9}
+                    strokeWidth={1.5}
+                    strokeDasharray="5 4"
+                  />
+                  <text x={width - 4} y={TOP + plotH - (goalMin / max) * plotH - 6} textAnchor="end" fontSize={11} fill="var(--c-muted)">
+                    Ziel {goalMin} Min.
+                  </text>
+                </g>
+              )}
             </svg>
           )}
           {hovered && hover !== null && (

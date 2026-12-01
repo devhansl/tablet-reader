@@ -9,9 +9,9 @@
   --c-text: #ecece6;
   --c-muted: #96968e;
   --c-border: #2c2c2a;
-  --c-accent: #d8f04b;
+  --c-accent: #f2b705;
   /* Muted step of the accent: validated single-series chart colour (dataviz validator). */
-  --c-chart: #8ca229;
+  --c-chart: #b88700;
   --c-accent-contrast: #151515;
   --c-shadow: 0 0 0 / 0.5;
   color-scheme: dark;

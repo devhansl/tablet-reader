@@ -20,7 +20,7 @@ export function LogoMark({ className = '', title = BRAND.name }: { className?: s
   );
 }
 
-/** One-line wordmark "read me hard". */
+/** One-line wordmark "readmehard". */
 export function Wordmark({ className = '', title = BRAND.name }: { className?: string; title?: string }) {
   const { width, height } = inlineSize();
   return (

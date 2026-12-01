@@ -42,7 +42,7 @@ describe('backup format', () => {
   });
 
   it('rejects files that are not backups', async () => {
-    await expect(readBackup(new Blob(['%PDF-1.7 something long enough']))).rejects.toThrow('keine Read-Me-Hard-Sicherung');
+    await expect(readBackup(new Blob(['%PDF-1.7 something long enough']))).rejects.toThrow('keine readmehard-Sicherung');
     await expect(readBackup(new Blob(['x']))).rejects.toThrow(BackupError);
   });
 
@@ -53,7 +53,7 @@ describe('backup format', () => {
   });
 
   it('validates manifests structurally', () => {
-    expect(() => validateManifest({ format: 'other' }, 0)).toThrow('keine Read-Me-Hard-Sicherung');
+    expect(() => validateManifest({ format: 'other' }, 0)).toThrow('keine readmehard-Sicherung');
     expect(() => validateManifest({ format: 'folio-backup', version: 99, books: [], collections: [], bookmarks: [], readingDays: [] }, 0)).toThrow(
       'neueren App-Version',
     );
@@ -64,7 +64,7 @@ describe('backup format', () => {
   });
 
   it('names backup files by date', () => {
-    expect(backupFileName(new Date(2026, 0, 7))).toBe('read-me-hard-sicherung-2026-01-07.folio');
+    expect(backupFileName(new Date(2026, 0, 7))).toBe('readmehard-sicherung-2026-01-07.rmh');
   });
 });
 

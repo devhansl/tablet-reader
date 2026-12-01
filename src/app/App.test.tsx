@@ -64,7 +64,7 @@ describe('Theme', () => {
     expect(screen.getByRole('radio', { name: /OLED Black/ })).toHaveAttribute('aria-checked', 'true');
   });
 
-  it('switches existing installs to the Read Me Hard theme once, then keeps the choice', () => {
+  it('switches existing installs to the readmehard theme once, then keeps the choice', () => {
     localStorage.removeItem(BRAND_MIGRATION_KEY);
     localStorage.setItem(THEME_STORAGE_KEY, 'dark');
     renderApp();
